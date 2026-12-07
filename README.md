@@ -1,116 +1,196 @@
 # AuditPilot
 
-Agentic AI website auditing platform. Analyzes accessibility, performance, SEO, messaging quality, and visual design from a single URL.
+[![CI](https://github.com/anelbazarbayeva95/AuditPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/anelbazarbayeva95/AuditPilot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Live preview:** [audit-pilot-ten.vercel.app](https://audit-pilot-ten.vercel.app/)
+**A website audit where every score traces back to a measurement, or says "insufficient evidence".**
 
-![AuditPilot preview](docs/preview.png)
+Give AuditPilot one URL. It renders the page once, runs five analysis agents in parallel (Accessibility, SEO, Performance, Copy, Visual), and returns a report with a ranked action plan. Each number in that report shows its working. If the tool couldn't observe something, it says so and doesn't guess.
+
+**Live demo:** [audit-pilot-ten.vercel.app](https://audit-pilot-ten.vercel.app/)
+
+![AuditPilot results dashboard](docs/preview.png)
 
 ## Stack
 
-- **Frontend:** React + TypeScript + Vite + Tailwind + shadcn/ui + recharts
-- **Backend:** FastAPI
-- **AI:** Gemini 2.5 Flash (via the `google-genai` SDK) — text (CopyAgent) and vision (VisualAgent)
-- **Scraping/Screenshots:** Playwright
-- **Analysis:** Lighthouse (via `npx lighthouse`)
-- **Reports:** ReportLab (PDF export)
+- **Frontend:** React, TypeScript, Vite, Tailwind, shadcn/ui, recharts
+- **Backend:** FastAPI (Python)
+- **Rendering and scraping:** Playwright (Chromium)
+- **Measurement:** Lighthouse, run through `npx lighthouse`
+- **Model judgments:** Gemini 2.5 Flash through the `google-genai` SDK (text for Copy, vision for Visual)
+- **PDF export:** ReportLab
 
-## Structure
+## Architecture
 
-```
-frontend/
-├── src/
-│   ├── pages/
-│   │   ├── UrlInputPage.tsx        # Page 1 — enter a URL, starts a report job
-│   │   ├── AuditProgressPage.tsx    # Page 2 — polls job status, live per-agent progress
-│   │   └── AuditResultsPage.tsx     # Page 3 — Overall Score, 5 category cards, charts, recommendations
-│   ├── components/
-│   │   ├── ui/                     # shadcn/ui primitives (Card, Progress, Badge, ...)
-│   │   └── audit/                   # OverallScoreCard, CategoryCard, CopyReviewCard, VisualReviewCard, ChartsSection, PrioritizedRecommendations
-│   ├── lib/api.ts                  # createReportJob() / getReportJob() — no mock data
-│   └── types/audit.ts               # TS mirror of backend/models/schemas.py
-└── package.json
+```mermaid
+flowchart TD
+    UI["React dashboard"] -- "POST /report/jobs, then poll GET /report/jobs/{id}" --> JM["JobManager (jobs.py)"]
+    JM --> SSRF["url_safety.ensure_public_url<br/>rejects private, loopback and metadata IPs"]
+    SSRF --> SCRAPE["scraper.py<br/>one Playwright render to ScrapedPageData"]
 
-backend/
-├── main.py                  # FastAPI app: /health, /audit, /audit/full, /report, /report/pdf, /report/jobs
-├── orchestrator.py            # AuditOrchestrator — runs Accessibility/SEO/Copy in parallel; run_agent_safely() helper
-├── report.py                  # ReportBuilder + combine_report() — merges all 5 agents into StructuredAuditReport
-├── jobs.py                    # JobManager — background report jobs with real per-step progress, polled by the frontend
-├── scraper.py                 # Playwright scraper -> ScrapedPageData
-├── screenshot.py               # Playwright full-page + above-the-fold viewport screenshot capture
-├── gemini_client.py            # Thin async wrapper around the google-genai SDK (text + multimodal/image)
-├── lighthouse_runner.py         # Runs `npx lighthouse` and extracts Core Web Vitals
-├── pdf_report.py               # ReportLab PDF generation (Executive Summary, per-category sections incl. Visual, recommendations)
-├── agents/
-│   ├── base.py                 # BaseAgent interface
-│   ├── scoring.py               # Shared 0-100 scoring utility for rule-based agents
-│   ├── accessibility.py          # AccessibilityAgent — rule-based checks
-│   ├── seo.py                    # SEOAgent — rule-based checks
-│   ├── copy.py                   # CopyAgent — Gemini-powered messaging analysis
-│   ├── performance.py            # PerformanceAgent — Lighthouse-based
-│   ├── visual.py                 # VisualAgent — Gemini vision analysis of screenshots
-│   └── prompts/
-│       ├── copy.py                # Prompt templates for CopyAgent
-│       └── visual.py               # Prompt templates for VisualAgent
-├── models/
-│   └── schemas.py               # Pydantic request/response/report models (incl. ReportJob, StructuredAuditReport, VisualResult)
-├── tests/                     # pytest unit tests (no network access required) — 160 passing
-├── requirements.txt
-└── requirements-dev.txt         # + pytest, pytest-asyncio
+    SCRAPE --> A11Y["Accessibility agent<br/>rule-based"]
+    SCRAPE --> SEO["SEO agent<br/>rule-based"]
+    SCRAPE --> COPY["Copy agent<br/>Gemini text"]
+    SCRAPE --> PERF["Performance agent<br/>Lighthouse"]
+    SCRAPE --> SHOT["screenshot.py, then render_quality.py"]
+    SHOT -- "capture usable" --> VIS["Visual agent<br/>Gemini vision"]
+    SHOT -- "capture degraded" --> IE["score_status: insufficient_evidence"]
+
+    A11Y --> ENRICH["AI suggestions pass<br/>best effort, never fails the job"]
+    SEO --> ENRICH
+    ENRICH --> RB["combine_report (report.py)<br/>weighted score, action plan, exclusions"]
+    COPY --> RB
+    PERF --> RB
+    VIS --> RB
+    IE --> RB
+    RB --> REPORT["StructuredAuditReport + RunContext"]
+    REPORT --> UI
+    REPORT -- "POST /report/pdf/full" --> PDF["pdf_report.py<br/>ReportLab PDF"]
 ```
 
-> Status: Milestones 1-11 done. All five agents (Accessibility, SEO, Copy via Gemini, Performance via Lighthouse, Visual via Gemini vision) are implemented and unit-tested. `AuditOrchestrator` + `ReportBuilder` combine them into one `StructuredAuditReport` (overall score, category scores, prioritized recommendations). VisualAgent (Milestone 11) analyzes two Playwright screenshots — the full page and the above-the-fold viewport — across visual hierarchy, CTA visibility, layout issues, and contrast problems; both screenshots are embedded in the report as base64 PNGs so the frontend can render them without a separate file-serving endpoint. Audits run as background jobs (`POST /report/jobs` + `GET /report/jobs/{id}`) with real per-agent progress tracking, so the frontend's Audit Progress page reflects actual work rather than a simulated loader. The React dashboard is a 3-page flow (URL Input → Audit Progress → Results Dashboard) with score cards (including a Visual Review card with a screenshot thumbnail), a category-score bar chart, an issues-by-severity donut chart, and a prioritized recommendations list — no placeholder data. PDF export (`POST /report/pdf`) produces a ReportLab document with Executive Summary, Accessibility, SEO, Copy, Performance, Visual (with an embedded screenshot), and Recommendations sections. One agent failing (e.g. Gemini unreachable, or screenshot capture failing) doesn't take down the whole audit — that slot just gets `score: null` with an error summary.
+The five agents run concurrently in one `asyncio.gather` after the scrape. Each runs inside `run_agent_safely()`, so a crash in one agent can't stop the others. Only a failed scrape fails the whole job, because without a page none of the agents has anything to analyze.
 
-## Backend setup
+The diagram shows the path the UI uses. Two older synchronous endpoints remain for direct API use. `POST /report` goes through `ReportBuilder`, which runs the same five agents. `POST /audit/full` goes through `AuditOrchestrator`, which runs only the three agents that work from the scrape (Accessibility, SEO, Copy).
+
+## Design decisions
+
+### One agent failing gives `score: null`, not a failed audit
+
+Gemini can be down, Lighthouse can fail to launch Chrome, or a screenshot can come back blank, and the rest of the audit is still worth having. A failed agent returns `CategoryResult(score=None, summary="Analysis failed: ...")`. The overall score then drops that category, renormalizes the remaining weights (`CATEGORY_WEIGHTS` in `report.py`), and lists the drop in `ReportSummary.excluded_categories`. A four-category audit never presents itself as a five-category one. The progress page reflects the same state for each agent, so a failure shows up while the audit runs rather than only in the final report.
+
+The report keeps three different statements apart: `scored`, `insufficient_evidence` ("we declined to judge") and `not_run` ("the agent crashed").
+
+### The evidence model
+
+`Recommendation` (in `backend/models/schemas.py`) is the unit everything renders. Its evidence fields hold a real value or `None`, never a plausible-looking guess:
+
+- `selector`: the CSS selector computed from the live DOM
+- `section`: the nearest landmark
+- `context`: the offending value, such as an image src or a field name
+- `evidence`: measured value, threshold and a DOM excerpt
+- `wcag_criterion`: from a fixed per-check map
+
+`detection` and `confidence` separate a measurement from a model's opinion. The dashboard marks each finding as measured or judgment, and the PDF keeps the same distinction.
+
+Scores show their arithmetic. `score_with_explanation()` produces lines like `100 - [7 x button with no accessible name = -70 (capped at -30)] = 70`, and each category prints its coverage. A clean SEO run says "No issues found across the 6 on-page checks performed. 10 further SEO areas were not tested", not "No SEO issues detected".
+
+The Visual agent can refuse to judge. `render_quality.py` measures the captured screenshot first. If the page didn't finish rendering, the category becomes `insufficient_evidence` and Gemini is never asked. This check was added after a real audit described a "large, centrally placed headline" in a screenshot that was 71% one flat colour.
+
+Findings and fixes are separate objects. One fix (`ActionItem`) can close several findings across categories, so the action plan groups by remedy. Outcome metrics such as "Lighthouse score is 25" become success measures, not tasks.
+
+### SSRF and CORS hardening
+
+The backend drives a real browser to whatever URL a visitor submits, which is a server-side request forgery risk. Every audit path goes through `scraper.scrape_website()`, and its first step is `url_safety.ensure_public_url()`. That function resolves the hostname and rejects the URL if any resolved address is private, loopback, link-local or a cloud-metadata address, over IPv4 or IPv6. A DNS failure is also rejected. Known gap: the check runs at request time, not when Chromium connects, so DNS rebinding is not covered. Closing that would mean pinning the resolved IP inside Playwright's navigation, which Playwright doesn't expose cleanly.
+
+CORS allows only the origins listed in `ALLOWED_ORIGINS` (default `http://localhost:5173`), and `allow_credentials` is off because the API uses no cookies.
+
+### The PDF renderer is an open decision
+
+ReportLab produces the PDF with real metadata, `/Lang`, outline bookmarks and "Page N of M" footers. It cannot produce a tagged, PDF/UA-conformant document. An accessibility report that is itself an inaccessible PDF is the project's most obvious weakness. The likely fix is moving to HTML with WeasyPrint, which can output PDF/UA and would share the dashboard's CSS tokens. The typography and tagging work is on hold until that choice is made.
+
+The reasoning behind all of the above, including two external reviews of the report and which of their suggestions were deliberately *not* implemented, is in [docs/report-quality-action-plan.md](docs/report-quality-action-plan.md). Visual semantics are in [docs/design-system.md](docs/design-system.md).
+
+## Quick start (Docker Compose)
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:5173. The API answers on http://localhost:8000.
+
+Without a Gemini key, the Copy and Visual categories come back with `score: null` and the rest of the audit runs normally. To enable them, copy `backend/.env.example` to `backend/.env` and set `GEMINI_API_KEY`.
+
+## Manual setup
+
+Backend:
 
 ```bash
 cd backend
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-dev.txt   # includes requirements.txt + pytest
+pip install -r requirements-dev.txt   # requirements.txt + pytest
 playwright install chromium
-uvicorn main:app --reload
+cp .env.example .env                  # add GEMINI_API_KEY
+uvicorn main:app --reload             # http://localhost:8000
 ```
 
-Health check: `GET http://localhost:8000/health`
+The Performance agent shells out to `npx lighthouse`, so Node.js must be on `PATH` as well.
 
-Scrape a page: `POST http://localhost:8000/audit` with `{"url": "https://example.com"}` — returns structured page data.
-
-Run a full multi-agent audit (blocking): `POST http://localhost:8000/audit/full` — scrapes the page, runs Accessibility/SEO/Copy in parallel, returns `{overall_score, accessibility, seo, copy}`.
-
-Get the full combined report (blocking, includes Performance): `POST http://localhost:8000/report` — returns a `StructuredAuditReport`.
-
-Start a background report job (used by the frontend): `POST http://localhost:8000/report/jobs` with `{"url": "https://example.com"}` — returns `{job_id, status}` immediately (202). Poll `GET http://localhost:8000/report/jobs/{job_id}` for `{status, progress, result, error}` until `status` is `completed` or `failed`.
-
-Export a PDF: `POST http://localhost:8000/report/pdf` — returns a ReportLab-generated PDF of the full audit. Accepts optional `visual` (CategoryResult) and `screenshot_viewport_base64` fields to include the Visual section with an embedded screenshot.
-
-## Running tests
-
-```bash
-cd backend
-pytest -v
-```
-
-All current tests use fakes/stubs for Playwright and Gemini, so no network access or API keys are required to run the suite.
-
-## Environment variables
-
-| Variable | Purpose |
-|---|---|
-| `GEMINI_API_KEY` | Required for `CopyAgent` to actually call Gemini 2.5 Flash. Not required to import or unit-test the agent — `GeminiClient` only checks for it on the first real API call. As of 2026, keys from AI Studio are issued as `AQ.`-prefixed "Auth keys" rather than the older `AIza...` "Standard key" format; both work with this project's `google-genai`-based client. |
-| `ALLOWED_ORIGINS` | Comma-separated list of frontend origins allowed by CORS. Defaults to `http://localhost:5173`. Set this to your deployed frontend's real origin(s) in production. |
-
-## Frontend setup
+Frontend:
 
 ```bash
 cd frontend
 npm install
-cp .env.example .env
-npm run dev
+cp .env.example .env                  # VITE_API_BASE_URL, default http://localhost:8000
+npm run dev                           # http://localhost:5173
 ```
 
-Open `http://localhost:5173`. Requires the backend running at `http://localhost:8000` (or wherever `VITE_API_BASE_URL` points).
+## Tests
 
-## Next steps
+```bash
+cd backend
+pytest -q
+```
 
-- Delete `frontend/src/App.css` and `frontend/src/assets/*` (unused Vite template leftovers)
+The suite has 300 tests: 282 test functions, some of them parametrized. Gemini, Playwright and HTTP are all faked, so it needs no network, browser or API key. CI runs it on every push, along with the frontend lint and build and a `docker compose build`.
+
+## API
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Liveness check |
+| `POST /report/jobs` | Start an audit (`{"url": "..."}`). Returns `{job_id, status}` immediately with status 202. **Used by the UI.** |
+| `GET /report/jobs/{job_id}` | Poll for `{status, progress, result, error}` until `status` is `completed` or `failed` |
+| `POST /report/pdf/full` | Render a finished report (the `result` above) as a PDF |
+| `POST /report` | The same audit, run synchronously (blocking) |
+| `POST /audit` | Scrape only. Returns the structured page data. |
+| `POST /audit/full` | Legacy: runs Accessibility, SEO and Copy only |
+| `POST /report/pdf` | Legacy PDF export from the older report shape |
+
+## Environment variables
+
+| Variable | Where | Purpose |
+|---|---|---|
+| `GEMINI_API_KEY` | backend | Needed only by the agents that call Gemini (Copy, Visual, AI suggestions). Not checked until the first real call. AI Studio's newer `AQ.` keys and the older `AIza...` keys both work. |
+| `ALLOWED_ORIGINS` | backend | Comma-separated frontend origins allowed by CORS. Default `http://localhost:5173`. |
+| `LOG_LEVEL` | backend | Default `INFO` |
+| `VITE_API_BASE_URL` | frontend | Backend URL. Inlined at build time, so changing it requires a rebuild. |
+
+## Project structure
+
+```
+backend/
+├── main.py                 # FastAPI app and endpoints
+├── jobs.py                 # JobManager: the audit pipeline the UI uses
+├── orchestrator.py         # run_agent_safely(); AuditOrchestrator (legacy 3-agent path)
+├── report.py               # combine_report(): weighted score, exclusions; ReportBuilder
+├── actions.py              # findings -> consolidated action plan
+├── scraper.py              # Playwright render -> ScrapedPageData
+├── screenshot.py           # full-page and viewport captures
+├── render_quality.py       # detects blank or unfinished captures
+├── url_safety.py           # SSRF guard
+├── lighthouse_runner.py    # npx lighthouse -> Core Web Vitals and opportunities
+├── pdf_report.py           # ReportLab PDF
+├── labels.py               # all human-readable text for machine identifiers
+├── agents/                 # accessibility, seo, copy, performance, visual,
+│                           # scoring, prioritization, suggestions, prompts/
+├── models/schemas.py       # Pydantic models: the evidence model lives here
+└── tests/
+frontend/src/
+├── pages/                  # UrlInput -> AuditProgress -> AuditResults
+├── components/audit/       # dashboard sections, finding cards and drawer
+├── lib/                    # API client, summary, issue text, score bands
+└── types/audit.ts          # hand-written mirror of models/schemas.py
+docs/
+├── report-quality-action-plan.md
+├── design-system.md
+└── original-design-spec.pdf   # the project's first design doc, kept for history
+```
+
+## Deployment
+
+The frontend deploys to Vercel with `frontend` as the root directory. The backend can't run serverless: it needs a real Chromium, Node for Lighthouse, and in-memory job state. It runs as a container built from `backend/Dockerfile`. `.github/workflows/build-backend.yml` publishes that image to `ghcr.io`. See `CLAUDE.md` for the details of deploying to Azure Container Apps.
+
+## License
+
+[MIT](LICENSE)

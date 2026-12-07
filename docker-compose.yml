@@ -1,0 +1,35 @@
+# Run the whole app locally with one command:
+#
+#   docker compose up --build
+#
+# then open http://localhost:5173. The backend answers on http://localhost:8000.
+#
+# GEMINI_API_KEY is optional. Without it, the Copy and Visual categories come
+# back as "Analysis failed" with score null and the rest of the audit still
+# runs. To enable them, put the key in backend/.env (see backend/.env.example).
+
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: backend/.env
+        required: false
+    environment:
+      # The frontend below is served from this origin. CORS rejects any other.
+      ALLOWED_ORIGINS: http://localhost:5173
+    # Chromium crashes mid-render with Docker's default 64 MB /dev/shm.
+    shm_size: "1gb"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Inlined into the bundle at build time. The browser calls this URL,
+        # so it is the host-side port, not the compose service name.
+        VITE_API_BASE_URL: http://localhost:8000
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
