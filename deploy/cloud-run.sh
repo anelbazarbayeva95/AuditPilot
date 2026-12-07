@@ -90,11 +90,19 @@ gcloud run deploy "$SERVICE" \
   ${SECRET_FLAGS[@]+"${SECRET_FLAGS[@]}"} \
   --quiet
 
-URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')"
+# The deploy is done at this point. A long build can outlive Cloud Shell's
+# sign-in, so don't let a failed lookup or health check read as a failed deploy.
+URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)' 2>/dev/null || true)"
 echo
-echo "Deployed: $URL"
-echo "Health check:"
-curl -fsS "$URL/health" && echo
+if [ -z "$URL" ]; then
+  echo "Deployed. Use the \"Service URL\" printed above (the lookup here failed, often"
+  echo "because Cloud Shell's sign-in expired during the build; that doesn't affect the deploy)."
+  URL="<Service URL>"
+else
+  echo "Deployed: $URL"
+  echo "Health check (the first request after a deploy can take a few seconds):"
+  curl -fsS --max-time 60 "$URL/health" && echo || echo "Health check didn't answer yet; open $URL/health in a browser."
+fi
 
 cat <<NEXT
 
