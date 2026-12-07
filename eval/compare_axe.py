@@ -64,7 +64,7 @@ AXE_RULES = sorted({rule for rules in RULE_MAP.values() for rule in rules})
 
 SELF_TEST_EXPECTED = {
     # rule: (AuditPilot count, axe count). See the comments in the fixture.
-    "missing_alt_text": (2, 1),
+    "missing_alt_text": (3, 1),
     "empty_button": (3, 3),
     "missing_label": (3, 2),
     "missing_page_title": (1, 1),
@@ -82,11 +82,15 @@ class SiteResult:
     axe: Optional[dict[str, int]] = None
     axe_incomplete: Optional[dict[str, int]] = None
     auditpilot_unmapped: Optional[dict[str, int]] = None
+    # Per rule, the elements each tool flagged, so disagreements can be
+    # explained and not just counted.
+    auditpilot_elements: Optional[dict[str, list[dict]]] = None
+    axe_elements: Optional[dict[str, list[dict]]] = None
 
 
-def _count_axe(entries: list[dict]) -> dict[str, int]:
-    """Collapse axe results onto AuditPilot rule ids, counting nodes."""
-    counts = {rule: 0 for rule in RULE_MAP}
+def _axe_nodes(entries: list[dict]) -> dict[str, list[dict]]:
+    """Collapse axe results onto AuditPilot rule ids, one entry per node."""
+    nodes_by_rule: dict[str, list[dict]] = {rule: [] for rule in RULE_MAP}
     for entry in entries:
         nodes = entry.get("nodes", [])
         if entry["id"] == "aria-command-name":
@@ -95,13 +99,39 @@ def _count_axe(entries: list[dict]) -> dict[str, int]:
             nodes = [n for n in nodes if 'role="button"' in n.get("html", "")]
         for ap_rule, axe_rules in RULE_MAP.items():
             if entry["id"] in axe_rules:
-                counts[ap_rule] += len(nodes)
-    return counts
+                nodes_by_rule[ap_rule] += [
+                    {"axe_rule": entry["id"], "target": n.get("target"), "html": n.get("html", "")[:200]}
+                    for n in nodes
+                ]
+    return nodes_by_rule
+
+
+def _count_axe(entries: list[dict]) -> dict[str, int]:
+    return {rule: len(nodes) for rule, nodes in _axe_nodes(entries).items()}
+
+
+# Is the element exposed to assistive technology? axe-core skips elements
+# that are not rendered or sit under aria-hidden="true"; AuditPilot's scraper
+# does not, so this is the first thing to check when AuditPilot flags
+# something axe didn't. Returns null when the selector matches nothing.
+_HIDDEN_FROM_AT_JS = """sel => {
+    let el;
+    try { el = document.querySelector(sel); } catch (e) { return null; }
+    if (!el) return null;
+    const rendered = el.checkVisibility ? el.checkVisibility() : el.getClientRects().length > 0;
+    return !rendered || !!el.closest('[aria-hidden="true"]');
+}"""
 
 
 async def audit_one(browser, url: str, axe_source: str, timeout_ms: int) -> SiteResult:
+    # bypass_csp only lets axe's injected <script> run on sites whose
+    # Content-Security-Policy forbids inline scripts. AuditPilot's own
+    # extraction uses page.evaluate(), which CSP never blocked.
     context = await browser.new_context(
-        user_agent=DESKTOP_USER_AGENT, locale=DESKTOP_LOCALE, viewport=DESKTOP_VIEWPORT
+        user_agent=DESKTOP_USER_AGENT,
+        locale=DESKTOP_LOCALE,
+        viewport=DESKTOP_VIEWPORT,
+        bypass_csp=True,
     )
     try:
         page = await context.new_page()
@@ -126,10 +156,15 @@ async def audit_one(browser, url: str, axe_source: str, timeout_ms: int) -> Site
         )
 
         ap_counts = {rule: 0 for rule in RULE_MAP}
+        ap_elements: dict[str, list[dict]] = {rule: [] for rule in RULE_MAP}
         unmapped = {rule: 0 for rule in UNMAPPED_AUDITPILOT_RULES}
         for rec in result.recommendations:
             if rec.rule_id in ap_counts:
                 ap_counts[rec.rule_id] += 1
+                hidden = await page.evaluate(_HIDDEN_FROM_AT_JS, rec.selector) if rec.selector else None
+                ap_elements[rec.rule_id].append(
+                    {"selector": rec.selector, "context": rec.context, "hidden_from_at": hidden}
+                )
             elif rec.rule_id in unmapped:
                 unmapped[rec.rule_id] += 1
 
@@ -142,6 +177,8 @@ async def audit_one(browser, url: str, axe_source: str, timeout_ms: int) -> Site
             axe=_count_axe(axe["violations"]),
             axe_incomplete=_count_axe(axe["incomplete"]),
             auditpilot_unmapped=unmapped,
+            auditpilot_elements=ap_elements,
+            axe_elements=_axe_nodes(axe["violations"]),
         )
     except Exception as exc:  # noqa: BLE001 - one bad site must not stop the run
         first_line = (str(exc).strip().splitlines() or [""])[0]
@@ -212,11 +249,28 @@ def summarize(results: list[SiteResult]) -> dict:
     unmapped = {
         rule: sum(1 for r in ok if r.auditpilot_unmapped[rule]) for rule in UNMAPPED_AUDITPILOT_RULES
     }
+    # Where AuditPilot flagged more elements than axe on a site, how many of
+    # AuditPilot's elements were hidden from assistive technology?
+    excess = {}
+    for rule in RULE_MAP:
+        hidden = visible = unknown = 0
+        for r in ok:
+            if r.auditpilot[rule] <= r.axe[rule]:
+                continue
+            for el in r.auditpilot_elements[rule]:
+                if el["hidden_from_at"] is True:
+                    hidden += 1
+                elif el["hidden_from_at"] is False:
+                    visible += 1
+                else:
+                    unknown += 1
+        excess[rule] = {"hidden": hidden, "exposed": visible, "unknown": unknown}
     return {
         "sites_attempted": len(results),
         "sites_loaded": len(ok),
         "rules": rules,
         "unmapped_auditpilot_sites_flagged": unmapped,
+        "auditpilot_elements_on_sites_where_it_flagged_more": excess,
     }
 
 
@@ -254,6 +308,9 @@ def self_test(timeout_ms: int, chromium: Optional[str]) -> int:
         mark = "ok  " if got == (want_ap, want_axe) else "FAIL"
         failures += got != (want_ap, want_axe)
         print(f"{mark} {rule}: AuditPilot={got[0]} axe={got[1]} (expected {want_ap}/{want_axe})")
+    hidden = [e["context"].rsplit("/", 1)[-1] for e in res.auditpilot_elements["missing_alt_text"] if e["hidden_from_at"]]
+    print(f"{'ok  ' if hidden == ['e.png'] else 'FAIL'} hidden_from_at: {hidden} (expected ['e.png'])")
+    failures += hidden != ["e.png"]
     h1 = res.auditpilot_unmapped["multiple_h1"]
     print(f"{'ok  ' if h1 == 1 else 'FAIL'} multiple_h1: AuditPilot={h1} (expected 1)")
     failures += h1 != 1
@@ -304,7 +361,18 @@ def main() -> int:
         "",
         f"`multiple_h1` (no axe-core equivalent): flagged on "
         f"{summary['unmapped_auditpilot_sites_flagged']['multiple_h1']} of {summary['sites_loaded']} sites.",
+        "",
+        "## Where AuditPilot flagged more elements than axe",
+        "",
+        "Elements AuditPilot flagged on those sites, by whether the element was exposed to assistive "
+        "technology (rendered and not under `aria-hidden=\"true\"`). axe-core skips hidden elements. "
+        "\"Unknown\" means the finding carries no selector to check (form-label findings don't).",
+        "",
+        "| AuditPilot check | Hidden | Exposed | Unknown |",
+        "|---|---|---|---|",
     ]
+    for rule, e in summary["auditpilot_elements_on_sites_where_it_flagged_more"].items():
+        md.append(f"| `{rule}` | {e['hidden']} | {e['exposed']} | {e['unknown']} |")
     if failed:
         md += ["", "## Sites that did not load", ""]
         md += [f"- {r.url}: {r.error}" for r in failed]
