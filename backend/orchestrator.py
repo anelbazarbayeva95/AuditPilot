@@ -17,8 +17,11 @@ agents' real results still come back. Scraping itself is not isolated this
 way — if the page can't be scraped at all, there's nothing for any agent to
 analyze, so that failure propagates to the caller.
 
-PerformanceAgent/Lighthouse are intentionally not wired in yet (still a
-stub) — this milestone's scope is exactly Accessibility + SEO + Copy.
+This class only covers the three agents that work from the scrape, and only
+backs the legacy `/audit/full` endpoint. The full five-agent pipeline
+(adding Performance and Visual) is jobs.py's JobManager, which the UI uses,
+and report.py's ReportBuilder for the synchronous `/report` endpoint. Both
+reuse run_agent_safely() below.
 """
 
 from __future__ import annotations
