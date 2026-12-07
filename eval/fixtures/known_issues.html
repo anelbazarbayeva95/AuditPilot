@@ -19,6 +19,7 @@
     <img src="b.png" alt="">                <!-- neither: decorative -->
     <img src="c.png" alt="A described image">
     <img src="d.png" aria-label="Named by ARIA">  <!-- axe passes; AuditPilot flags (no alt attribute) -->
+    <img src="e.png" style="display:none">  <!-- not rendered: axe skips it; AuditPilot flags it, hidden_from_at=true -->
 
     <button></button>                       <!-- both flag -->
     <button aria-label="Close"></button>
