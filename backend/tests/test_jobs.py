@@ -52,6 +52,7 @@ def make_manager(**agent_kwargs) -> JobManager:
         visual_agent=agent_kwargs.get("visual") or FakeAgent(AuditCategory.VISUAL),
         scrape_fn=agent_kwargs.get("scrape_fn", fake_scrape_ok),
         screenshot_fn=agent_kwargs.get("screenshot_fn", fake_screenshot_ok),
+        max_concurrent=agent_kwargs.get("max_concurrent"),
     )
 
 
@@ -157,3 +158,27 @@ class TestJobLifecycle:
         assert job.progress["copy"] in ("running", "pending")
 
         await wait_for_completion(manager, job_id)
+
+
+class TestConcurrencyLimit:
+    async def test_jobs_past_the_limit_wait_pending_until_a_slot_frees(self):
+        slow = FakeAgent(AuditCategory.PERFORMANCE, delay=0.2)
+        manager = make_manager(performance=slow, max_concurrent=1)
+        first = manager.create_job("https://example.com/one")
+        second = manager.create_job("https://example.com/two")
+        await asyncio.sleep(0.05)
+
+        assert manager.get_job(first).status is AuditStatus.RUNNING
+        assert manager.get_job(second).status is AuditStatus.PENDING
+        assert all(state == "pending" for state in manager.get_job(second).progress.values())
+
+        assert (await wait_for_completion(manager, first)).status is AuditStatus.COMPLETED
+        assert (await wait_for_completion(manager, second)).status is AuditStatus.COMPLETED
+
+    async def test_no_limit_by_default(self):
+        manager = make_manager(performance=FakeAgent(AuditCategory.PERFORMANCE, delay=0.2))
+        first = manager.create_job("https://example.com/one")
+        second = manager.create_job("https://example.com/two")
+        await asyncio.sleep(0.05)
+        assert manager.get_job(first).status is AuditStatus.RUNNING
+        assert manager.get_job(second).status is AuditStatus.RUNNING

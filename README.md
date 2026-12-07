@@ -154,7 +154,7 @@ cd backend
 pytest -q
 ```
 
-The suite has 300 tests: 282 test functions, some of them parametrized. Gemini, Playwright and HTTP are all faked, so it needs no network, browser or API key. CI runs it on every push, along with the frontend lint and build and a `docker compose build`.
+The suite has 302 tests: 284 test functions, some of them parametrized. Gemini, Playwright and HTTP are all faked, so it needs no network, browser or API key. CI runs it on every push, along with the frontend lint and build and a `docker compose build`.
 
 ## API
 
@@ -212,7 +212,15 @@ docs/
 
 ## Deployment
 
-The frontend deploys to Vercel with `frontend` as the root directory. The backend can't run serverless: it needs a real Chromium, Node for Lighthouse, and in-memory job state. It runs as a container built from `backend/Dockerfile`. `.github/workflows/build-backend.yml` publishes that image to `ghcr.io`. See `CLAUDE.md` for the details of deploying to Azure Container Apps.
+The frontend deploys to Vercel with `frontend` as the root directory. `VITE_API_BASE_URL` points it at the backend.
+
+The backend runs on Google Cloud Run. It can't run as serverless functions because it needs a real Chromium, Node for Lighthouse, and in-memory job state. From the repo root, in Cloud Shell:
+
+```bash
+./deploy/cloud-run.sh YOUR_PROJECT_ID
+```
+
+The script enables the APIs, stores the Gemini key in Secret Manager, builds `backend/Dockerfile` with Cloud Build and deploys the result. Two of its settings matter for correctness, not just cost: `--max-instances 1`, because jobs live in one process's memory, and `--no-cpu-throttling`, because audits run after the request that started them has returned. The script's comments explain the rest. Afterwards, set `VITE_API_BASE_URL` in Vercel to the printed URL and redeploy the frontend.
 
 ## License
 
