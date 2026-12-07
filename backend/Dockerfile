@@ -13,8 +13,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Node, for the `npx lighthouse` call below and at runtime.
-RUN apt-get update && apt-get install -y --no-install-recommends curl gnupg \
+# Node, for the `npx lighthouse` call below and at runtime. libatomic1 is for
+# the Node binary bundled inside the playwright pip package: recent Playwright
+# releases need it, and the slim Debian base no longer ships it, so without it
+# `playwright install` fails with "libatomic.so.1: cannot open shared object".
+RUN apt-get update && apt-get install -y --no-install-recommends curl gnupg libatomic1 \
     && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*

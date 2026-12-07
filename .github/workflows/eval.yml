@@ -1,0 +1,48 @@
+name: Accessibility eval (vs axe-core)
+
+# Runs eval/compare_axe.py against eval/sites.txt on a GitHub runner, which
+# has the open internet access the comparison needs. Results are uploaded as
+# an artifact and printed to the log. Commit them to eval/results/ by hand
+# once reviewed; this workflow never writes to the repository.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "eval/**"
+      - ".github/workflows/eval.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -r backend/requirements.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: npm ci
+        working-directory: eval
+      - name: Harness self-test
+        run: python eval/compare_axe.py --self-test
+      - name: Compare on public sites
+        run: python eval/compare_axe.py
+      - name: Print results
+        run: |
+          cat eval/results/summary.md
+          echo '----- results.json -----'
+          cat eval/results/results.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: eval/results/
