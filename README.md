@@ -90,6 +90,28 @@ ReportLab produces the PDF with real metadata, `/Lang`, outline bookmarks and "P
 
 The reasoning behind all of the above, including two external reviews of the report and which of their suggestions were deliberately *not* implemented, is in [docs/report-quality-action-plan.md](docs/report-quality-action-plan.md). Visual semantics are in [docs/design-system.md](docs/design-system.md).
 
+## Evaluation: accessibility findings vs axe-core
+
+`eval/compare_axe.py` runs AuditPilot and [axe-core](https://github.com/dequelabs/axe-core) 4.14.1 on the same page load and compares the four checks they share. The results below are from 30 public home pages (government, university, nonprofit, news, documentation, commerce), run on GitHub Actions on 7 Dec 2026. 21 of the 30 pages loaded; the rest returned 403 or 429 to automated browsers or timed out.
+
+| AuditPilot check | axe-core rule(s) | Both flag | AuditPilot only | axe only | Neither | Cohen's κ | Elements (AuditPilot / axe) |
+|---|---|---|---|---|---|---|---|
+| Missing alt text | `image-alt` | 0 | 2 | 0 | 19 | 0.00 | 11 / 0 |
+| Button with no accessible name | `button-name`, `input-button-name`, `aria-command-name` | 2 | 4 | 0 | 15 | 0.42 | 12 / 3 |
+| Form field with no label | `label`, `select-name` | 0 | 4 | 0 | 17 | 0.00 | 6 / 0 |
+| Missing page title | `document-title` | 0 | 0 | 0 | 21 | n/a | 0 / 0 |
+
+Counts are sites unless the column says elements.
+
+**What this shows:**
+
+- **AuditPilot missed nothing axe found.** The "axe only" column is 0 for every check.
+- **AuditPilot over-reports, and the main cause is clear.** All 11 extra missing-alt images and 8 of the 11 extra unnamed buttons were hidden from assistive technology: not rendered, or inside `aria-hidden="true"`. axe skips hidden elements and AuditPilot's scraper doesn't. That is a fixable precision bug, and it's the next thing to fix.
+- **Form labels differ by design, in part.** axe accepts a `title` or `placeholder` as a label. AuditPilot doesn't. These findings also carry no CSS selector, so their visibility can't be checked yet.
+- The 3 remaining exposed buttons that only AuditPilot flags need case-by-case review. Their selectors are in `eval/results/results.json`.
+
+This is a small sample of home pages, and axe-core is a reference, not ground truth. Method, per-element data and limitations are in [eval/](eval/README.md).
+
 ## Quick start (Docker Compose)
 
 ```bash
@@ -181,6 +203,7 @@ frontend/src/
 ├── components/audit/       # dashboard sections, finding cards and drawer
 ├── lib/                    # API client, summary, issue text, score bands
 └── types/audit.ts          # hand-written mirror of models/schemas.py
+eval/                       # AuditPilot vs axe-core comparison: script, site list, results
 docs/
 ├── report-quality-action-plan.md
 ├── design-system.md
