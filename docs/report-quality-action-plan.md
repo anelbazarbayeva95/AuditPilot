@@ -7,9 +7,9 @@ deliverable"* — is accurate, and its ranking is right: **credibility before de
 records what was verified in the code and the PDF binary, separates the feedback into what to act on
 as stated vs. what needs adjusting, and lays out the work in three shippable releases.
 
-> **Status:** Release 1 (§6) is implemented. Release 2 is blocked on the renderer decision in §4 —
-> ReportLab cannot produce a tagged PDF, so the tagging and typography work should follow that call
-> rather than be spent twice. Release 3 is not started.
+> **Status:** Release 1 (§6) is implemented. The renderer decision in §4 is made: the PDF is now HTML
+> printed by headless Chromium, which unblocked Release 2's tagging, typography, pagination and
+> annotated figures. Release 3 is not started.
 
 ---
 
@@ -148,6 +148,15 @@ annotated figures, **and** a tagged/accessible PDF. ReportLab reaches maybe 60% 
 then migrate the renderer in Release 2 rather than investing in ReportLab layout work that gets thrown
 away. A report *about* accessibility that is itself an untagged PDF is the single most quotable weakness
 in the review, and only the migration closes it.
+
+**Outcome (Dec 2026):** migrated, but to Chromium rather than WeasyPrint. The image already ships
+Playwright's Chromium for scraping and screenshots, so printing with it adds no system dependencies
+(no Pango/Cairo), and `page.pdf(tagged=True, outline=True)` gives a tagged document with an outline.
+What Chromium does not give is a formal PDF/UA-1 claim, which WeasyPrint's `pdf/ua-1` variant would;
+the report is tagged and structured but not certified PDF/UA. The template (`backend/report_template/`)
+uses the dashboard's tokens and fonts, `@page` margin boxes for page numbers, and `break-inside: avoid`
+for pagination. Because the template renders text quoted from the audited page, it is printed with
+JavaScript disabled, the browser offline and every non-`data:` request aborted.
 
 ---
 

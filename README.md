@@ -18,14 +18,14 @@ Give AuditPilot one URL. It renders the page once, runs five analysis agents in 
 - **Rendering and scraping:** Playwright (Chromium)
 - **Measurement:** Lighthouse, run through `npx lighthouse`
 - **Model judgments:** Gemini 2.5 Flash through the `google-genai` SDK (text for Copy, vision for Visual)
-- **PDF export:** ReportLab
+- **PDF export:** HTML and CSS (Jinja), printed by headless Chromium, with metadata set through pypdf
 
 ## Architecture
 
 ```mermaid
 flowchart TD
     UI["React dashboard"] -- "POST /report/jobs, then poll GET /report/jobs/{id}" --> JM["JobManager (jobs.py)"]
-    JM --> SSRF["url_safety.ensure_public_url<br/>rejects private, loopback and metadata IPs"]
+    JM --> SSRF["url_safety<br/>rejects private, loopback and metadata IPs,<br/>before and during the render"]
     SSRF --> SCRAPE["scraper.py<br/>one Playwright render to ScrapedPageData"]
 
     SCRAPE --> A11Y["Accessibility agent<br/>rule-based"]
@@ -45,12 +45,12 @@ flowchart TD
     IE --> RB
     RB --> REPORT["StructuredAuditReport + RunContext"]
     REPORT --> UI
-    REPORT -- "POST /report/pdf/full" --> PDF["pdf_report.py<br/>ReportLab PDF"]
+    REPORT -- "POST /report/pdf/full<br/>(signed report)" --> PDF["pdf_report.py<br/>HTML template printed by Chromium"]
 ```
 
 The five agents run concurrently in one `asyncio.gather` after the scrape. Each runs inside `run_agent_safely()`, so a crash in one agent can't stop the others. Only a failed scrape fails the whole job, because without a page none of the agents has anything to analyze.
 
-The diagram shows the path the UI uses. Two older synchronous endpoints remain for direct API use. `POST /report` goes through `ReportBuilder`, which runs the same five agents. `POST /audit/full` goes through `AuditOrchestrator`, which runs only the three agents that work from the scrape (Accessibility, SEO, Copy).
+The diagram is the whole API: the UI starts a job, polls it, and posts the finished report back for a PDF. The older synchronous endpoints are gone.
 
 ## Design decisions
 
@@ -82,13 +82,25 @@ Findings and fixes are separate objects. One fix (`ActionItem`) can close severa
 
 ### SSRF and CORS hardening
 
-The backend drives a real browser to whatever URL a visitor submits, which is a server-side request forgery risk. Every audit path goes through `scraper.scrape_website()`, and its first step is `url_safety.ensure_public_url()`. That function resolves the hostname and rejects the URL if any resolved address is private, loopback, link-local or a cloud-metadata address, over IPv4 or IPv6. A DNS failure is also rejected. Known gap: the check runs at request time, not when Chromium connects, so DNS rebinding is not covered. Closing that would mean pinning the resolved IP inside Playwright's navigation, which Playwright doesn't expose cleanly.
+### Security: the server drives a browser to any URL a visitor types
+
+That is a server-side request forgery risk, so it is guarded in three places:
+
+- **Before the render.** `url_safety.ensure_public_url()` resolves the hostname and rejects the URL if any address is private, loopback, link-local or cloud metadata, over IPv4 or IPv6. A DNS failure is also rejected.
+- **During the render.** `guard_browser_context()` routes every request the browser makes, including redirects and sub-resources, through the same check. A public page that redirects to `169.254.169.254`, or loads an image from an internal host, gets that request aborted.
+- **Server-side fetches.** The AI suggestion pass downloads images through `fetch_public()`, which checks each redirect hop and caps the body size.
+
+Remaining gap: a hostname that resolves differently between the check and Chromium's own lookup (DNS rebinding) is not fully covered, because Playwright doesn't expose a way to pin the resolved address.
+
+The PDF endpoint takes a report from the browser, so without a check anyone could post invented scores and get back an official-looking AuditPilot PDF. Every finished report is signed with an HMAC (`report_signing.py`), and the endpoint refuses a report whose signature doesn't verify. Audit starts are rate-limited per client, request bodies are size-capped, and the container runs as an unprivileged user.
 
 CORS allows only the origins listed in `ALLOWED_ORIGINS` (default `http://localhost:5173`), and `allow_credentials` is off because the API uses no cookies.
 
-### The PDF renderer is an open decision
+### The PDF is HTML printed by Chromium
 
-ReportLab produces the PDF with real metadata, `/Lang`, outline bookmarks and "Page N of M" footers. It cannot produce a tagged, PDF/UA-conformant document. An accessibility report that is itself an inaccessible PDF is the project's most obvious weakness. The likely fix is moving to HTML with WeasyPrint, which can output PDF/UA and would share the dashboard's CSS tokens. The typography and tagging work is on hold until that choice is made.
+The report started as a ReportLab document, which can't produce a tagged PDF: an accessibility report that was itself an inaccessible PDF. It is now a Jinja template (`report_template/`) with a print stylesheet, printed by the same headless Chromium the audit already uses. The PDF is tagged, carries an outline, `/Lang` and real metadata, and uses the dashboard's type and colour tokens. Fonts are embedded, so it looks the same everywhere.
+
+The page is printed with JavaScript disabled, the browser offline, every non-`data:` request aborted and a strict CSP, and the template autoescapes. Findings quote real markup from the audited page, and none of it can execute or fetch anything while the PDF is made. Each finding that points at a visible element shows where it is on the captured page, cropped from the screenshot.
 
 The reasoning behind all of the above, including two external reviews of the report and which of their suggestions were deliberately *not* implemented, is in [docs/report-quality-action-plan.md](docs/report-quality-action-plan.md). Visual semantics are in [docs/design-system.md](docs/design-system.md).
 
@@ -156,7 +168,7 @@ cd backend
 pytest -q
 ```
 
-The suite has 323 tests: 305 test functions, some of them parametrized. Gemini, Playwright and HTTP are all faked, so it needs no network, browser or API key. CI runs it on every push, along with the frontend lint and build and a `docker compose build`.
+The suite has 338 tests. Gemini, Lighthouse and HTTP are faked, so it needs no network or API key. Five of them print real PDFs and need Chromium: they skip locally without it, and CI installs Chromium and requires them to run. CI also runs the frontend lint and build and a `docker compose build` on every push.
 
 ## API
 
@@ -165,11 +177,7 @@ The suite has 323 tests: 305 test functions, some of them parametrized. Gemini, 
 | `GET /health` | Liveness check |
 | `POST /report/jobs` | Start an audit (`{"url": "..."}`). Returns `{job_id, status}` immediately with status 202. **Used by the UI.** |
 | `GET /report/jobs/{job_id}` | Poll for `{status, progress, result, error}` until `status` is `completed` or `failed` |
-| `POST /report/pdf/full` | Render a finished report (the `result` above) as a PDF |
-| `POST /report` | The same audit, run synchronously (blocking) |
-| `POST /audit` | Scrape only. Returns the structured page data. |
-| `POST /audit/full` | Legacy: runs Accessibility, SEO and Copy only |
-| `POST /report/pdf` | Legacy PDF export from the older report shape |
+| `POST /report/pdf/full` | Render a finished report (the `result` above) as a PDF. The report must carry this server's signature. |
 
 ## Environment variables
 
@@ -177,6 +185,12 @@ The suite has 323 tests: 305 test functions, some of them parametrized. Gemini, 
 |---|---|---|
 | `GEMINI_API_KEY` | backend | Needed only by the agents that call Gemini (Copy, Visual, AI suggestions). Not checked until the first real call. AI Studio's newer `AQ.` keys and the older `AIza...` keys both work. |
 | `ALLOWED_ORIGINS` | backend | Comma-separated frontend origins allowed by CORS. Default `http://localhost:5173`. |
+| `REPORT_SIGNING_KEY` | backend | HMAC key for report signatures. Without it a random key is made at startup, so reports from before a restart can't be exported. The deploy script stores one in Secret Manager. |
+| `MAX_CONCURRENT_AUDITS` | backend | Audits run at once; the rest queue as `pending`. Unlimited by default; 1 on Cloud Run. |
+| `MAX_PENDING_AUDITS` | backend | Queue length before new audits are refused. Default 10. |
+| `MAX_CONCURRENT_PDFS` | backend | PDFs rendered at once. Default 2; 1 on Cloud Run. |
+| `AUDITS_PER_IP_PER_HOUR` | backend | Per-client limit on starting audits. Default 10. |
+| `MAX_REQUEST_BYTES` | backend | Request body cap. Default 30 MB. |
 | `LOG_LEVEL` | backend | Default `INFO` |
 | `VITE_API_BASE_URL` | frontend | Backend URL. Inlined at build time, so changing it requires a rebuild. |
 
@@ -186,15 +200,17 @@ The suite has 323 tests: 305 test functions, some of them parametrized. Gemini, 
 backend/
 ├── main.py                 # FastAPI app and endpoints
 ├── jobs.py                 # JobManager: the audit pipeline the UI uses
-├── orchestrator.py         # run_agent_safely(); AuditOrchestrator (legacy 3-agent path)
-├── report.py               # combine_report(): weighted score, exclusions; ReportBuilder
+├── orchestrator.py         # run_agent_safely()
+├── report.py               # combine_report(): weighted score, exclusions
+├── report_signing.py       # HMAC signatures on finished reports
 ├── actions.py              # findings -> consolidated action plan
 ├── scraper.py              # Playwright render -> ScrapedPageData
 ├── screenshot.py           # full-page and viewport captures
 ├── render_quality.py       # detects blank or unfinished captures
-├── url_safety.py           # SSRF guard
+├── url_safety.py           # SSRF guards: URL check, browser routing, safe fetch
 ├── lighthouse_runner.py    # npx lighthouse -> Core Web Vitals and opportunities
-├── pdf_report.py           # ReportLab PDF
+├── pdf_report.py           # report -> HTML -> PDF via Chromium
+├── report_template/        # Jinja template, print stylesheet, embedded fonts
 ├── labels.py               # all human-readable text for machine identifiers
 ├── agents/                 # accessibility, seo, copy, performance, visual,
 │                           # scoring, prioritization, suggestions, prompts/
@@ -203,7 +219,7 @@ backend/
 frontend/src/
 ├── pages/                  # UrlInput -> AuditProgress -> AuditResults
 ├── components/audit/       # dashboard sections, finding cards and drawer
-├── lib/                    # API client, summary, issue text, score bands
+├── lib/                    # API client, summary, issue text, score bands, metrics
 └── types/audit.ts          # hand-written mirror of models/schemas.py
 eval/                       # AuditPilot vs axe-core comparison: script, site list, results
 docs/
@@ -223,7 +239,7 @@ The backend runs on Google Cloud Run. It can't run as serverless functions becau
 ./deploy/cloud-run.sh YOUR_PROJECT_ID
 ```
 
-The script enables the APIs, stores the Gemini key in Secret Manager, builds `backend/Dockerfile` with Cloud Build and deploys the result. Two of its settings matter for correctness, not just cost: `--max-instances 1`, because jobs live in one process's memory, and `--no-cpu-throttling`, because audits run after the request that started them has returned. The script's comments explain the rest. Afterwards, set `VITE_API_BASE_URL` in Vercel to the printed URL and redeploy the frontend.
+The script enables the APIs, stores the Gemini key and a report-signing key in Secret Manager, builds `backend/Dockerfile` with Cloud Build and deploys the result. Two of its settings matter for correctness, not just cost: `--max-instances 1`, because jobs live in one process's memory, and `--no-cpu-throttling`, because audits run after the request that started them has returned. The script's comments explain the rest. Afterwards, set `VITE_API_BASE_URL` in Vercel to the printed URL and redeploy the frontend.
 
 ## License
 
