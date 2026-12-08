@@ -135,11 +135,21 @@ class SEOAgent(BaseAgent):
         if count > 1:
             headings = [h for h in (normalize_page_text(t) for t in page_data.h1_tags) if h]
             preview = _h1_preview(headings)
+            # Crawlers read hidden <h1>s too, so they still count here (unlike
+            # the accessibility check). Say how many were hidden, so the
+            # finding is precise about what it claims.
+            hidden = len(page_data.hidden_h1_tags)
+            hidden_note = (
+                f" ({hidden} of them hidden at audit time, such as inactive slides)" if hidden else ""
+            )
             return [
                 SEOFinding(
                     check=SEOCheck.MULTIPLE_H1,
                     severity=Severity.MEDIUM,
-                    message=f"Page has {count} <h1> tags{preview}; a single <h1> is recommended for SEO.",
+                    message=(
+                        f"Page has {count} <h1> tags in its HTML{preview}{hidden_note}; "
+                        "a single <h1> is recommended for SEO."
+                    ),
                     context=", ".join(headings[:5]),
                 )
             ]
