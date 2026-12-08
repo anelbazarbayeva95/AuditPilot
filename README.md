@@ -154,7 +154,7 @@ cd backend
 pytest -q
 ```
 
-The suite has 302 tests: 284 test functions, some of them parametrized. Gemini, Playwright and HTTP are all faked, so it needs no network, browser or API key. CI runs it on every push, along with the frontend lint and build and a `docker compose build`.
+The suite has 316 tests: 298 test functions, some of them parametrized. Gemini, Playwright and HTTP are all faked, so it needs no network, browser or API key. CI runs it on every push, along with the frontend lint and build and a `docker compose build`.
 
 ## API
 
