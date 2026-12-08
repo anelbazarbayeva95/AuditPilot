@@ -16,7 +16,7 @@ from playwright.async_api import async_playwright
 
 from browser_defaults import DESKTOP_LOCALE, DESKTOP_USER_AGENT, DESKTOP_VIEWPORT
 from models.schemas import ButtonData, ImageData, InputData, LinkData, ScrapedPageData
-from url_safety import UnsafeURLError, ensure_public_url
+from url_safety import UnsafeURLError, ensure_public_url, guard_browser_context
 
 DEFAULT_TIMEOUT_MS = 30_000
 
@@ -214,6 +214,9 @@ async def scrape_website(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> Scra
                 locale=DESKTOP_LOCALE,
                 viewport=DESKTOP_VIEWPORT,
             )
+            # Every request this browser makes (redirects, sub-resources) is
+            # checked against the same public-address rule as the audit URL.
+            await guard_browser_context(context)
             page = await context.new_page()
             page.set_default_timeout(timeout_ms)
 
@@ -222,6 +225,11 @@ async def scrape_website(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> Scra
             except PlaywrightTimeoutError as exc:
                 raise ScraperError(f"Timed out loading '{url}' after {timeout_ms}ms") from exc
             except PlaywrightError as exc:
+                if "ERR_BLOCKED_BY_CLIENT" in str(exc):
+                    raise ScraperError(
+                        "The page redirected to a private or internal network address, "
+                        "so it can't be audited"
+                    ) from exc
                 raise ScraperError(f"Failed to load '{url}': {exc}") from exc
 
             if response is not None and response.status >= 400:

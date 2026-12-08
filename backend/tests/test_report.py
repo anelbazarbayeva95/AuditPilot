@@ -17,7 +17,7 @@ from models.schemas import (
     ScreenshotQuality,
     Severity,
 )
-from report import ReportBuilder, combine_report
+from report import combine_report
 from screenshot import PageScreenshots
 
 
@@ -122,128 +122,6 @@ def test_screenshots_are_base64_encoded_onto_the_report():
     assert report.screenshot_viewport_base64 == base64.b64encode(b"viewport-bytes").decode("ascii")
 
 
-class TestReportBuilder:
-    async def test_build_runs_orchestrator_performance_and_visual_in_parallel(self):
-        class FakeOrchestrator:
-            async def run(self, url):
-                return make_audit_result()
-
-        class FakePerformanceAgent:
-            async def analyze(self, url, context):
-                return make_performance()
-
-        class FakeVisualAgent:
-            async def analyze(self, url, context):
-                assert "screenshots" in context
-                return make_visual()
-
-        async def fake_screenshot_fn(url):
-            return make_screenshots()
-
-        builder = ReportBuilder(
-            orchestrator=FakeOrchestrator(),
-            performance_agent=FakePerformanceAgent(),
-            visual_agent=FakeVisualAgent(),
-            screenshot_fn=fake_screenshot_fn,
-        )
-        report = await builder.build("https://example.com")
-
-        assert report.summary.overall_score is not None
-        assert report.performance.score == 70.0
-        assert report.visual.score == 60.0
-        assert report.screenshot_full_page_base64 is not None
-
-    async def test_performance_failure_is_isolated(self):
-        class FakeOrchestrator:
-            async def run(self, url):
-                return make_audit_result()
-
-        class FailingPerformanceAgent:
-            async def analyze(self, url, context):
-                raise RuntimeError("lighthouse unavailable")
-
-        class FakeVisualAgent:
-            async def analyze(self, url, context):
-                return make_visual()
-
-        async def fake_screenshot_fn(url):
-            return make_screenshots()
-
-        builder = ReportBuilder(
-            orchestrator=FakeOrchestrator(),
-            performance_agent=FailingPerformanceAgent(),
-            visual_agent=FakeVisualAgent(),
-            screenshot_fn=fake_screenshot_fn,
-        )
-        report = await builder.build("https://example.com")
-
-        assert report.performance.score is None
-        assert "lighthouse unavailable" in report.performance.summary
-        assert report.summary.overall_score is not None  # still computed from the other agents
-
-    async def test_screenshot_capture_failure_is_isolated(self):
-        class FakeOrchestrator:
-            async def run(self, url):
-                return make_audit_result()
-
-        class FakePerformanceAgent:
-            async def analyze(self, url, context):
-                return make_performance()
-
-        class NeverCalledVisualAgent:
-            async def analyze(self, url, context):
-                raise AssertionError("VisualAgent should not run if screenshots failed to capture")
-
-        async def failing_screenshot_fn(url):
-            raise RuntimeError("no display available")
-
-        builder = ReportBuilder(
-            orchestrator=FakeOrchestrator(),
-            performance_agent=FakePerformanceAgent(),
-            visual_agent=NeverCalledVisualAgent(),
-            screenshot_fn=failing_screenshot_fn,
-        )
-        report = await builder.build("https://example.com")
-
-        assert report.visual.score is None
-        assert "no display available" in report.visual.summary
-        assert report.screenshot_full_page_base64 is None
-        assert report.summary.overall_score is not None  # still computed from the other agents
-
-    async def test_visual_agent_failure_is_isolated(self):
-        class FakeOrchestrator:
-            async def run(self, url):
-                return make_audit_result()
-
-        class FakePerformanceAgent:
-            async def analyze(self, url, context):
-                return make_performance()
-
-        class FailingVisualAgent:
-            async def analyze(self, url, context):
-                raise RuntimeError("gemini vision down")
-
-        async def fake_screenshot_fn(url):
-            return make_screenshots()
-
-        builder = ReportBuilder(
-            orchestrator=FakeOrchestrator(),
-            performance_agent=FakePerformanceAgent(),
-            visual_agent=FailingVisualAgent(),
-            screenshot_fn=fake_screenshot_fn,
-        )
-        report = await builder.build("https://example.com")
-
-        assert report.visual.score is None
-        assert "gemini vision down" in report.visual.summary
-        # Screenshots were captured fine even though the Gemini call failed.
-        assert report.screenshot_full_page_base64 is not None
-
-
-# ---------------------------------------------------------------------------
-# Degraded renders and insufficient evidence
-# ---------------------------------------------------------------------------
-
 def degraded_quality() -> ScreenshotQuality:
     return ScreenshotQuality(
         status="degraded", dominant_color_pct=71.3, uniform_row_pct=64.3, content_top_pct=82.0,
@@ -252,54 +130,6 @@ def degraded_quality() -> ScreenshotQuality:
 
 
 class TestDegradedScreenshot:
-    async def test_visual_agent_is_not_run_on_a_degraded_render(self):
-        """The failure this exists to prevent: judging a page from a blank capture."""
-        calls = []
-
-        class SpyVisualAgent:
-            category = AuditCategory.VISUAL
-
-            async def analyze(self, url, context):
-                calls.append(url)
-                raise AssertionError("VisualAgent must not run on a degraded capture")
-
-        async def fake_screenshots(url):
-            return PageScreenshots(
-                full_page_png=b"full", viewport_png=b"viewport", quality=degraded_quality()
-            )
-
-        builder = ReportBuilder(
-            orchestrator=_FakeOrchestrator(),
-            performance_agent=_FakePerformanceAgent(),
-            visual_agent=SpyVisualAgent(),
-            screenshot_fn=fake_screenshots,
-        )
-        report = await builder.build("https://example.com")
-
-        assert calls == []
-        assert report.visual.score is None
-        assert report.visual.score_status is ScoreStatus.INSUFFICIENT_EVIDENCE
-
-    async def test_degraded_render_is_disclosed_not_hidden(self):
-        async def fake_screenshots(url):
-            return PageScreenshots(
-                full_page_png=b"full", viewport_png=b"viewport", quality=degraded_quality()
-            )
-
-        builder = ReportBuilder(
-            orchestrator=_FakeOrchestrator(),
-            performance_agent=_FakePerformanceAgent(),
-            screenshot_fn=fake_screenshots,
-        )
-        report = await builder.build("https://example.com")
-
-        assert report.screenshot_quality is not None
-        assert report.screenshot_quality.is_degraded
-        # The screenshot is still carried — as documentation of the failed
-        # capture, which the PDF labels as such.
-        assert report.screenshot_viewport_base64 is not None
-        assert "did not finish rendering" in report.visual.summary
-
     def test_insufficient_evidence_is_excluded_from_the_overall_score(self):
         visual = insufficient_evidence_result(degraded_quality())
         report = combine_report(make_audit_result(), make_performance(), visual)
@@ -309,16 +139,6 @@ class TestDegradedScreenshot:
         # Weights renormalize over the four categories that did produce a score.
         expected = (90 * 0.25 + 70 * 0.25 + 80 * 0.20 + 85 * 0.15) / 0.85
         assert report.summary.overall_score == pytest.approx(expected, abs=0.05)
-
-
-class _FakeOrchestrator:
-    async def run(self, url):
-        return make_audit_result()
-
-
-class _FakePerformanceAgent:
-    async def analyze(self, url, context):
-        return make_performance()
 
 
 class TestScoreArithmeticIsCheckable:

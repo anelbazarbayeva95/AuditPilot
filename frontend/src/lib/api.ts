@@ -26,7 +26,7 @@ export function warmUpApi(): void {
 }
 
 /**
- * Starts a background /report run (Milestone 10) and returns its job id
+ * Starts an audit in the background and returns its job id
  * immediately — the Audit Progress page polls getReportJob() for real
  * per-agent completion instead of blocking on one long request.
  */

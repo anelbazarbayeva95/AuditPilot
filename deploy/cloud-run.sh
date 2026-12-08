@@ -49,14 +49,28 @@ if ! gcloud secrets describe "$SECRET" >/dev/null 2>&1; then
   unset GEMINI_KEY
 fi
 
-SECRET_FLAGS=()
-if gcloud secrets describe "$SECRET" >/dev/null 2>&1; then
-  PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
-  RUNTIME_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
-  gcloud secrets add-iam-policy-binding "$SECRET" \
+# The key that signs finished reports, so the PDF endpoint renders only
+# reports this server produced (backend/report_signing.py). Generated once
+# and kept in Secret Manager, so reports stay exportable across restarts.
+SIGNING_SECRET="report-signing-key"
+if ! gcloud secrets describe "$SIGNING_SECRET" >/dev/null 2>&1; then
+  openssl rand -hex 32 | tr -d '\n' | gcloud secrets create "$SIGNING_SECRET" \
+    --replication-policy=automatic --data-file=-
+fi
+
+PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
+RUNTIME_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+grant_access() {
+  gcloud secrets add-iam-policy-binding "$1" \
     --member="serviceAccount:${RUNTIME_SA}" \
     --role=roles/secretmanager.secretAccessor >/dev/null
-  SECRET_FLAGS=(--set-secrets "GEMINI_API_KEY=${SECRET}:latest")
+}
+
+grant_access "$SIGNING_SECRET"
+SECRETS="REPORT_SIGNING_KEY=${SIGNING_SECRET}:latest"
+if gcloud secrets describe "$SECRET" >/dev/null 2>&1; then
+  grant_access "$SECRET"
+  SECRETS="${SECRETS},GEMINI_API_KEY=${SECRET}:latest"
 fi
 
 # Why these flags:
@@ -87,7 +101,7 @@ gcloud run deploy "$SERVICE" \
   --max-instances 1 \
   --timeout 300 \
   --set-env-vars "^@^ALLOWED_ORIGINS=${ALLOWED_ORIGINS}@MAX_CONCURRENT_AUDITS=1" \
-  ${SECRET_FLAGS[@]+"${SECRET_FLAGS[@]}"} \
+  --set-secrets "$SECRETS" \
   --quiet
 
 # The deploy is done at this point. A long build can outlive Cloud Shell's

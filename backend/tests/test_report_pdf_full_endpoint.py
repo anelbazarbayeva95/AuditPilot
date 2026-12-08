@@ -1,5 +1,4 @@
-"""Tests for POST /report/pdf/full — the PDF export path for today's job-based
-StructuredAuditReport shape (see pdf_report.build_pdf_report_from_structured)."""
+"""Tests for POST /report/pdf/full: renders only server-signed reports."""
 
 from __future__ import annotations
 
@@ -8,6 +7,7 @@ from starlette.testclient import TestClient
 
 import main
 from models.schemas import AuditCategory, CategoryResult, ReportSummary, StructuredAuditReport
+from report_signing import sign_report
 
 
 @pytest.fixture
@@ -35,7 +35,7 @@ def make_report_payload() -> dict:
         visual=CategoryResult(category=AuditCategory.VISUAL, score=87.0, recommendations=[]),
         recommendations=[],
     )
-    return {"url": "https://example.com", "report": report.model_dump(mode="json")}
+    return {"url": "https://example.com", "report": sign_report(report).model_dump(mode="json")}
 
 
 def test_report_pdf_full_returns_pdf(client):
@@ -54,11 +54,28 @@ def test_report_pdf_full_malformed_body_returns_422(client):
 def test_report_pdf_full_includes_screenshot(client):
     payload = make_report_payload()
     # A 1x1 transparent PNG, base64-encoded — just needs to decode as a valid image.
-    payload["report"]["screenshot_viewport_base64"] = (
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
-    )
+    report = StructuredAuditReport.model_validate(payload["report"]).model_copy(update={
+        "screenshot_viewport_base64": (
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        ),
+    })
+    payload["report"] = sign_report(report).model_dump(mode="json")
 
     response = client.post("/report/pdf/full", json=payload)
 
     assert response.status_code == 200
     assert response.content.startswith(b"%PDF")
+
+
+def test_unsigned_report_is_refused(client):
+    payload = make_report_payload()
+    payload["report"]["signature"] = None
+    response = client.post("/report/pdf/full", json=payload)
+    assert response.status_code == 403
+
+
+def test_report_changed_after_signing_is_refused(client):
+    payload = make_report_payload()
+    payload["report"]["summary"]["overall_score"] = 100.0
+    response = client.post("/report/pdf/full", json=payload)
+    assert response.status_code == 403

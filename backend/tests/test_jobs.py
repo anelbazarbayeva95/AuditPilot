@@ -1,4 +1,4 @@
-"""Tests for JobManager (Milestone 10, +visual step in Milestone 11). No network/Chrome/Gemini needed — all fakes."""
+"""Tests for JobManager. No network, Chrome or Gemini needed: all fakes."""
 
 from __future__ import annotations
 
@@ -6,8 +6,10 @@ import asyncio
 
 import pytest
 
-from jobs import JobManager
-from models.schemas import AuditCategory, AuditStatus, CategoryResult, ScrapedPageData
+import jobs
+from jobs import JobManager, JobQueueFull
+from report_signing import verify_report
+from models.schemas import AuditCategory, AuditStatus, CategoryResult, ScoreStatus, ScrapedPageData, ScreenshotQuality
 from scraper import ScraperError
 from screenshot import PageScreenshots, ScreenshotError
 
@@ -53,6 +55,9 @@ def make_manager(**agent_kwargs) -> JobManager:
         scrape_fn=agent_kwargs.get("scrape_fn", fake_scrape_ok),
         screenshot_fn=agent_kwargs.get("screenshot_fn", fake_screenshot_ok),
         max_concurrent=agent_kwargs.get("max_concurrent"),
+        max_pending=agent_kwargs.get("max_pending"),
+        job_ttl_seconds=agent_kwargs.get("job_ttl_seconds", 3600),
+        max_jobs=agent_kwargs.get("max_jobs", 100),
     )
 
 
@@ -182,3 +187,88 @@ class TestConcurrencyLimit:
         await asyncio.sleep(0.05)
         assert manager.get_job(first).status is AuditStatus.RUNNING
         assert manager.get_job(second).status is AuditStatus.RUNNING
+
+
+def degraded_quality() -> ScreenshotQuality:
+    return ScreenshotQuality(
+        status="degraded", dominant_color_pct=71.3, uniform_row_pct=64.3, content_top_pct=82.0,
+        reason="The page did not finish rendering before capture: 71% of the image is a single flat color.",
+    )
+
+
+class TestDegradedScreenshot:
+    async def test_visual_agent_is_not_run_on_a_degraded_render(self):
+        """The failure this exists to prevent: judging a page from a blank capture."""
+        calls = []
+
+        class SpyVisualAgent:
+            category = AuditCategory.VISUAL
+
+            async def analyze(self, url, context):
+                calls.append(url)
+                raise AssertionError("VisualAgent must not run on a degraded capture")
+
+        async def degraded_screenshots(url):
+            return PageScreenshots(full_page_png=b"full", viewport_png=b"viewport", quality=degraded_quality())
+
+        manager = make_manager(visual=SpyVisualAgent(), screenshot_fn=degraded_screenshots)
+        job = await wait_for_completion(manager, manager.create_job("https://example.com"))
+
+        assert calls == []
+        assert job.result.visual.score is None
+        assert job.result.visual.score_status is ScoreStatus.INSUFFICIENT_EVIDENCE
+        # Disclosed, not hidden: the capture is kept as documentation of the failure.
+        assert job.result.screenshot_quality.is_degraded
+        assert job.result.screenshot_viewport_base64 is not None
+
+
+class TestBoundedStore:
+    async def test_queue_full_is_refused(self):
+        manager = make_manager(
+            max_concurrent=1,
+            max_pending=1,
+            accessibility=FakeAgent(AuditCategory.ACCESSIBILITY, delay=0.2),
+        )
+        manager.create_job("https://example.com/1")  # takes the slot
+        await asyncio.sleep(0.01)
+        manager.create_job("https://example.com/2")  # waits
+        with pytest.raises(JobQueueFull):
+            manager.create_job("https://example.com/3")
+
+    async def test_finished_jobs_expire(self):
+        manager = make_manager(job_ttl_seconds=0.05)
+        job_id = manager.create_job("https://example.com")
+        await wait_for_completion(manager, job_id)
+        await asyncio.sleep(0.1)
+        assert manager.get_job(job_id) is None
+
+    async def test_oldest_finished_jobs_dropped_beyond_the_cap(self):
+        manager = make_manager(max_jobs=2)
+        ids = []
+        for i in range(3):
+            ids.append(manager.create_job(f"https://example.com/{i}"))
+            await wait_for_completion(manager, ids[-1])
+            await asyncio.sleep(0.01)
+        manager.create_job("https://example.com/next")  # triggers eviction
+        assert manager.get_job(ids[0]) is None
+        assert manager.get_job(ids[2]) is not None
+
+
+class TestNeverStuckRunning:
+    async def test_an_unexpected_error_after_the_scrape_fails_the_job(self, monkeypatch):
+        def boom(*args, **kwargs):
+            raise RuntimeError("combine_report exploded")
+
+        monkeypatch.setattr(jobs, "combine_report", boom)
+        manager = make_manager()
+        job = await wait_for_completion(manager, manager.create_job("https://example.com"))
+        assert job.status is AuditStatus.FAILED
+        assert "exploded" not in job.error  # internals stay in the logs
+        assert all(state in ("completed", "failed") for state in job.progress.values())
+
+
+async def test_finished_report_is_signed():
+    manager = make_manager()
+    job = await wait_for_completion(manager, manager.create_job("https://example.com"))
+    assert job.result.signature
+    assert verify_report(job.result)

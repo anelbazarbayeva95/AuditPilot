@@ -1,10 +1,17 @@
-"""Background report jobs (Milestone 10) — lets the frontend poll real per-agent progress.
+"""Background report jobs: the audit pipeline, run so the frontend can poll real progress.
 
-/report (Milestone 9) is one blocking call. JobManager instead starts the
-same work in a background asyncio task and exposes incremental progress
-("scrape", "accessibility", "seo", "copy", "performance", "visual": pending
--> running -> completed/failed) via an in-memory job store, polled through
-GET /report/jobs/{id}.
+JobManager starts each audit in a background asyncio task and exposes
+incremental progress ("scrape", "accessibility", "seo", "copy",
+"performance", "visual": pending -> running -> completed/failed) via an
+in-memory job store, polled through GET /report/jobs/{id}.
+
+The store is bounded: finished jobs expire after `job_ttl_seconds`, the
+oldest finished jobs are dropped beyond `max_jobs`, and new jobs are refused
+(JobQueueFull) once `max_pending` are waiting. Each finished report holds
+full-page screenshots, so an unbounded store is a memory leak on the single
+instance this runs on. A job always ends completed or failed: an unexpected
+exception anywhere in the pipeline fails the job instead of leaving it
+"running" for a client that would poll forever.
 
 Each agent's progress flips to completed/failed the instant *that* agent's
 own `await` resolves — since they all run concurrently under one
@@ -42,6 +49,7 @@ from models.schemas import (
 )
 from orchestrator import run_agent_safely
 from report import combine_report
+from report_signing import sign_report
 from scraper import ScraperError, scrape_website
 from screenshot import PageScreenshots, capture_screenshots
 
@@ -63,6 +71,10 @@ ScreenshotFn = Callable[[str], Awaitable[PageScreenshots]]
 _STEPS = ("scrape", "accessibility", "seo", "copy", "performance", "visual")
 
 logger = logging.getLogger(__name__)
+
+
+class JobQueueFull(Exception):
+    """Raised by create_job when too many audits are already waiting."""
 
 
 def _build_run_context(
@@ -112,6 +124,9 @@ class JobManager:
         screenshot_fn: Optional[ScreenshotFn] = None,
         gemini_client: Optional[GeminiClient] = None,
         max_concurrent: Optional[int] = None,
+        max_pending: Optional[int] = None,
+        job_ttl_seconds: float = 3600,
+        max_jobs: int = 100,
     ) -> None:
         self._accessibility_agent = accessibility_agent or AccessibilityAgent()
         self._seo_agent = seo_agent or SEOAgent()
@@ -133,9 +148,24 @@ class JobManager:
         # lost. Jobs past the limit wait as "pending" until a slot frees.
         # None means no limit.
         self._slots = asyncio.Semaphore(max_concurrent) if max_concurrent else None
+        self._max_pending = max_pending
+        self._job_ttl_seconds = job_ttl_seconds
+        self._max_jobs = max_jobs
+        self._finished_at: dict[str, float] = {}
+        # asyncio keeps only a weak reference to tasks; holding them here
+        # stops a running audit from being garbage-collected mid-flight.
+        self._tasks: set[asyncio.Task] = set()
 
     def create_job(self, url: str) -> str:
-        """Registers a new job and kicks off its background run. Returns the job id."""
+        """Registers a new job and kicks off its background run. Returns the job id.
+
+        Raises JobQueueFull when `max_pending` jobs are already waiting.
+        """
+        self._evict_expired()
+        if self._max_pending is not None:
+            pending = sum(1 for j in self._jobs.values() if j.status == AuditStatus.PENDING)
+            if pending >= self._max_pending:
+                raise JobQueueFull(f"{pending} audits are already waiting")
         job_id = str(uuid.uuid4())
         self._jobs[job_id] = ReportJob(
             id=job_id,
@@ -143,18 +173,49 @@ class JobManager:
             status=AuditStatus.PENDING,
             progress={step: "pending" for step in _STEPS},
         )
-        asyncio.create_task(self._run_when_slot_free(job_id, url))
+        task = asyncio.create_task(self._run_when_slot_free(job_id, url))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
         return job_id
 
     async def _run_when_slot_free(self, job_id: str, url: str) -> None:
-        if self._slots is None:
-            await self._run(job_id, url)
-            return
-        async with self._slots:
-            await self._run(job_id, url)
+        try:
+            if self._slots is None:
+                await self._run(job_id, url)
+            else:
+                async with self._slots:
+                    await self._run(job_id, url)
+        except Exception as exc:  # noqa: BLE001 - a job must never stay "running"
+            job = self._jobs.get(job_id)
+            if job is not None:
+                job.status = AuditStatus.FAILED
+                job.error = "The audit hit an unexpected error while building the report."
+                for step, state in job.progress.items():
+                    if state in ("pending", "running"):
+                        job.progress[step] = "failed"
+            logger.exception("job.crashed job_id=%s url=%s error=%s", job_id, url, exc)
+        finally:
+            self._finished_at[job_id] = time.monotonic()
 
     def get_job(self, job_id: str) -> Optional[ReportJob]:
+        self._evict_expired()
         return self._jobs.get(job_id)
+
+    def _evict_expired(self) -> None:
+        now = time.monotonic()
+        for job_id, finished in list(self._finished_at.items()):
+            if now - finished > self._job_ttl_seconds:
+                self._drop(job_id)
+        # Beyond the cap, drop the oldest finished jobs. Running and pending
+        # jobs are never dropped: a client is waiting on them.
+        overflow = len(self._jobs) - self._max_jobs
+        if overflow > 0:
+            for job_id, _ in sorted(self._finished_at.items(), key=lambda kv: kv[1])[:overflow]:
+                self._drop(job_id)
+
+    def _drop(self, job_id: str) -> None:
+        self._jobs.pop(job_id, None)
+        self._finished_at.pop(job_id, None)
 
     async def _run(self, job_id: str, url: str) -> None:
         job = self._jobs[job_id]
@@ -230,10 +291,13 @@ class JobManager:
         audit_result = AuditResult(
             accessibility=outcomes["accessibility"], seo=outcomes["seo"], copy=outcomes["copy"]
         )
-        job.result = combine_report(audit_result, outcomes["performance"], visual, screenshots)
-        job.result.run_context = _build_run_context(
+        report = combine_report(audit_result, outcomes["performance"], visual, screenshots)
+        report.run_context = _build_run_context(
             url, started_at, page_data, outcomes["performance"]
         )
+        # Signed last, over the finished content, so the PDF endpoint can tell
+        # a report this server produced from one a client made up.
+        job.result = sign_report(report)
         job.status = AuditStatus.COMPLETED
         logger.info(
             "job.done job_id=%s url=%s duration=%.2fs overall_score=%s progress=%s",

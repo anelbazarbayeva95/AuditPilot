@@ -1,24 +1,17 @@
-"""Milestone 9: combine all agents' outputs into one structured audit report.
+"""Combine the five agents' outputs into one structured audit report.
 
-Kept decoupled from AuditOrchestrator/AuditResult (which only cover
-Accessibility/SEO/Copy — see orchestrator.py) rather than changing their
-shape: ReportBuilder runs AuditOrchestrator, PerformanceAgent, and (Milestone
-11) screenshot capture + VisualAgent all in parallel and merges the results.
-A PerformanceAgent or VisualAgent failure (Lighthouse/Chrome/Gemini
-unavailable) is isolated the same way AuditOrchestrator isolates its agents.
+`combine_report()` is a pure function, unit-testable without running any
+agent: weighted overall score, per-category results, the cross-category
+action plan, and base64 screenshots.
 """
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import logging
-import time
-from typing import Awaitable, Callable, Optional
+from typing import Optional
 
 from actions import build_action_plan
-from agents.performance import PerformanceAgent
-from agents.visual import VisualAgent, insufficient_evidence_result
 from labels import humanize, round_half_up
 from models.schemas import (
     AuditCategory,
@@ -29,10 +22,7 @@ from models.schemas import (
     ScoreStatus,
     StructuredAuditReport,
 )
-from orchestrator import AuditOrchestrator
-from screenshot import PageScreenshots, ScreenshotError, capture_screenshots
-
-ScreenshotFn = Callable[[str], Awaitable[PageScreenshots]]
+from screenshot import PageScreenshots
 
 _SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
@@ -51,116 +41,6 @@ CATEGORY_WEIGHTS: dict[str, float] = {
 }
 
 logger = logging.getLogger(__name__)
-
-
-class ReportBuilder:
-    """Runs the 3-agent orchestrator, PerformanceAgent, and VisualAgent in parallel, then combines them."""
-
-    def __init__(
-        self,
-        orchestrator: Optional[AuditOrchestrator] = None,
-        performance_agent: Optional[PerformanceAgent] = None,
-        visual_agent: Optional[VisualAgent] = None,
-        screenshot_fn: Optional[ScreenshotFn] = None,
-    ) -> None:
-        self._orchestrator = orchestrator or AuditOrchestrator()
-        self._performance_agent = performance_agent or PerformanceAgent()
-        self._visual_agent = visual_agent or VisualAgent()
-        self._screenshot_fn = screenshot_fn or capture_screenshots
-
-    async def build(self, url: str) -> StructuredAuditReport:
-        """Raises ScraperError if the page can't be scraped at all (nothing to analyze)."""
-        started = time.perf_counter()
-        audit_result, performance, (visual, screenshots) = await asyncio.gather(
-            self._orchestrator.run(url),
-            self._run_performance_safely(url),
-            self._run_visual_safely(url),
-        )
-        report = combine_report(audit_result, performance, visual, screenshots)
-        logger.info(
-            "report.build done url=%s duration=%.2fs overall_score=%s "
-            "category_scores=%s",
-            url, time.perf_counter() - started, report.summary.overall_score, report.summary.category_scores,
-        )
-        return report
-
-    async def _run_performance_safely(self, url: str) -> CategoryResult:
-        started = time.perf_counter()
-        logger.info("performance_agent.start url=%s", url)
-        try:
-            result = await self._performance_agent.analyze(url, {})
-        except Exception as exc:  # noqa: BLE001 - isolate like AuditOrchestrator does
-            logger.warning(
-                "performance_agent.failed url=%s duration=%.2fs error=%s",
-                url, time.perf_counter() - started, exc,
-            )
-            return _failed_category(AuditCategory.PERFORMANCE, exc)
-        logger.info(
-            "performance_agent.done url=%s duration=%.2fs score=%s",
-            url, time.perf_counter() - started, result.score,
-        )
-        return result
-
-    async def _run_visual_safely(self, url: str) -> tuple[CategoryResult, Optional[PageScreenshots]]:
-        """Captures screenshots, then runs VisualAgent against them.
-
-        Both the capture step and the Gemini call are isolated: a
-        screenshot-capture failure (e.g. Playwright unavailable) or a
-        VisualAgent failure (e.g. Gemini unreachable) each produce a
-        score=None CategoryResult rather than failing the whole report.
-        """
-        started = time.perf_counter()
-        try:
-            screenshots = await self._screenshot_fn(url)
-        except ScreenshotError as exc:
-            logger.warning(
-                "visual_agent.failed url=%s duration=%.2fs stage=screenshot error=%s",
-                url, time.perf_counter() - started, exc,
-            )
-            return _failed_category(AuditCategory.VISUAL, exc), None
-        except Exception as exc:  # noqa: BLE001 - guard against unexpected capture failures
-            logger.warning(
-                "visual_agent.failed url=%s duration=%.2fs stage=screenshot error=%s",
-                url, time.perf_counter() - started, exc,
-            )
-            return _failed_category(AuditCategory.VISUAL, exc), None
-
-        # A capture that came back mostly blank can't support a visual
-        # assessment, and assessing it anyway is how a report ends up praising
-        # a hero section that isn't in its own screenshot. Refuse the judgment
-        # rather than make one up.
-        if screenshots.quality is not None and screenshots.quality.is_degraded:
-            logger.info(
-                "visual_agent.skipped url=%s reason=degraded_render detail=%s",
-                url, screenshots.quality.reason,
-            )
-            return insufficient_evidence_result(screenshots.quality), screenshots
-
-        try:
-            result = await self._visual_agent.analyze(url, {"screenshots": screenshots})
-        except Exception as exc:  # noqa: BLE001 - isolate like AuditOrchestrator does
-            logger.warning(
-                "visual_agent.failed url=%s duration=%.2fs stage=analyze error=%s",
-                url, time.perf_counter() - started, exc,
-            )
-            result = _failed_category(AuditCategory.VISUAL, exc)
-        else:
-            logger.info(
-                "visual_agent.done url=%s duration=%.2fs score=%s",
-                url, time.perf_counter() - started, result.score,
-            )
-        return result, screenshots
-
-
-def _failed_category(category: AuditCategory, exc: Exception) -> CategoryResult:
-    return CategoryResult(
-        category=category,
-        score=None,
-        score_status=ScoreStatus.NOT_RUN,
-        summary=f"Analysis failed: {exc}",
-        recommendations=[],
-        raw_data=None,
-    )
 
 
 def combine_report(

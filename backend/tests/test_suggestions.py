@@ -9,6 +9,7 @@ so these tests are fully offline and deterministic.
 from __future__ import annotations
 
 import httpx
+import pytest
 
 from agents.suggestions import (
     _is_alt_text_finding,
@@ -17,6 +18,20 @@ from agents.suggestions import (
 )
 from gemini_client import GeminiClientError
 from models.schemas import AuditCategory, CategoryResult, Recommendation, ScrapedPageData, Severity
+
+
+
+@pytest.fixture(autouse=True)
+def _public_dns(monkeypatch):
+    """Image fetches now pass the SSRF guard, which resolves the host: make
+    the example hosts resolve to a public address without touching DNS."""
+    import socket
+
+    def fake_getaddrinfo(host, port):
+        ip = "10.0.0.8" if host.endswith(".internal") else "93.184.216.34"
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
 
 
 class FakeGeminiClient:
@@ -268,3 +283,28 @@ class TestFindingMatching:
 
         assert not _is_title_finding(rec)
         assert not _is_alt_text_finding(rec)
+
+
+
+class TestImageFetchSafety:
+    async def test_image_on_an_internal_host_is_never_fetched(self):
+        """The src comes from the audited page, so it could point anywhere."""
+        fetched = []
+
+        def handler(request):
+            fetched.append(str(request.url))
+            return httpx.Response(200, content=b"secret", headers={"content-type": "image/png"})
+
+        rec = alt_text_rec("Missing Alt Text", "http://metadata.internal/latest/credentials")
+        gemini = FakeGeminiClient(image_response="should not be asked")
+        accessibility = make_result([rec])
+        seo = make_result([], category=AuditCategory.SEO)
+
+        new_a11y, _ = await enrich_with_ai_suggestions(
+            make_page(), accessibility, seo, gemini,
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        )
+
+        assert fetched == []
+        assert gemini.image_calls == []
+        assert new_a11y.recommendations[0].ai_suggestion is None
