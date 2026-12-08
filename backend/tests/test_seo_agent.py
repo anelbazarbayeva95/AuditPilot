@@ -1,5 +1,5 @@
 """
-Unit tests for SEOAgent (Milestone 3).
+Unit tests for SEOAgent.
 
 Covers each rule in isolation (title exists, meta description exists,
 single h1, Open Graph tags, image alt text), a clean page with no findings,
@@ -223,3 +223,26 @@ class TestAnalyzeWrapper:
     async def test_analyze_raises_on_missing_page_data(self, agent):
         with pytest.raises(ValueError):
             await agent.analyze("https://example.com", {})
+
+
+class TestHiddenElements:
+    """Crawlers read hidden markup, so SEO keeps counting it (unlike accessibility)."""
+
+    def test_hidden_h1s_still_count_and_are_disclosed(self, agent):
+        page = make_page(
+            h1_tags=["Slide one", "Slide two", "Slide three"],
+            hidden_h1_tags=["Slide two", "Slide three"],
+        )
+        [finding] = agent.run_checks(page).findings
+        assert finding.check == SEOCheck.MULTIPLE_H1
+        assert "3 <h1> tags in its HTML" in finding.message
+        assert "2 of them hidden at audit time" in finding.message
+
+    def test_no_hidden_note_when_none_are_hidden(self, agent):
+        [finding] = agent.run_checks(make_page(h1_tags=["A", "B"])).findings
+        assert "hidden" not in finding.message
+
+    def test_hidden_image_without_alt_is_still_flagged(self, agent):
+        page = make_page(images=[ImageData(src="slide.png", alt=None, hidden_from_at=True)])
+        [finding] = agent.run_checks(page).findings
+        assert finding.check == SEOCheck.MISSING_IMAGE_ALT_TEXT

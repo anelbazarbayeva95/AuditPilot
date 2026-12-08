@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+{#
+  The audit report as printed to PDF by pdf_report.py.
+
+  Everything printed here arrives already worded by build_report_context();
+  this file only lays it out. Autoescaping is on: page text such as a quoted
+  <title> element stays text. Headings drive the PDF outline (h1 = section,
+  h2 = subsection), so heading levels are structural, not stylistic.
+#}
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'">
+<title>{{ title }}</title>
+<meta name="author" content="AuditPilot">
+<meta name="description" content="{{ subject }}">
+<meta name="keywords" content="{{ keywords }}">
+<style>
+@font-face { font-family: "Instrument Sans"; font-weight: 400 700; src: url("{{ fonts.sans }}") format("woff2"); }
+@font-face { font-family: "Syne"; font-weight: 400 800; src: url("{{ fonts.display }}") format("woff2"); }
+@page {
+  @bottom-left { content: "{{ title|css_string }}"; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); }
+}
+{{ css|safe }}
+</style>
+</head>
+<body>
+
+{# ───────────────────────────── Cover ───────────────────────────── #}
+<section class="cover" aria-label="Cover">
+  <div class="cover-panel">
+    <p class="brand"><span class="brand-mark" aria-hidden="true"></span>AuditPilot</p>
+    <p class="eyebrow on-dark">{{ report_title }}</p>
+    <h1 class="cover-host">{{ host }}</h1>
+    <p class="cover-url">{{ url }}</p>
+    <p class="cover-date">{{ generated }}</p>
+
+    <div class="cover-scores">
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 128 128" role="img" aria-label="Overall score {{ overall.text }}{% if overall.band %}, {{ overall.band }}{% endif %}">
+          <circle cx="64" cy="64" r="{{ ring.r }}" class="ring-track"/>
+          <circle cx="64" cy="64" r="{{ ring.r }}" class="ring-fill tone-{{ overall.tone }}"
+                  stroke-dasharray="{{ ring.filled }} {{ ring.gap }}" transform="rotate(-90 64 64)"/>
+        </svg>
+        <div class="ring-label" aria-hidden="true">
+          <span class="ring-value">{{ overall.value if overall.value is not none else "—" }}</span>
+          <span class="ring-of">out of 100</span>
+        </div>
+        <p class="ring-band tone-{{ overall.tone }}">{{ overall.band or "Not scored" }}</p>
+      </div>
+
+      <ul class="cover-bars">
+        {% for row in scorecard %}
+        <li>
+          <span class="bar-name">{{ row.name }}</span>
+          <span class="bar-track" aria-hidden="true"><span class="bar-fill tone-{{ row.score.tone }}" style="width: {{ row.score.value or 0 }}%"></span></span>
+          <span class="bar-score tone-{{ row.score.tone }}">{{ row.short }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <div class="cover-lower">
+    {% if cover_screenshot %}
+    <figure class="browser">
+      <div class="browser-bar" aria-hidden="true"><i></i><i></i><i></i><span>{{ host }}</span></div>
+      <img src="{{ cover_screenshot }}" alt="Screenshot of {{ host }} as captured at the start of the audit{% if viewport %} ({{ viewport }} viewport){% endif %}">
+    </figure>
+    {% endif %}
+    <dl class="cover-facts">
+      {% for key, value in cover_rows %}
+      <div><dt>{{ key }}</dt><dd>{{ value }}</dd></div>
+      {% endfor %}
+    </dl>
+  </div>
+  <p class="cover-note">Prepared by AuditPilot. Every score is derived from a printed measurement or marked as withheld; the method and its limits are in Methodology, raw technical output in the Appendix.</p>
+</section>
+
+{# ───────────────────────── Executive summary ───────────────────────── #}
+<section class="page" id="summary">
+  <p class="eyebrow">01</p>
+  <h1>Executive summary</h1>
+
+  <div class="verdict">
+    <div class="verdict-score tone-{{ overall.tone }}">
+      <span class="verdict-number">{{ overall.value if overall.value is not none else "N/A" }}</span><span class="verdict-of">/100</span>
+      {% if overall.band %}<span class="verdict-band">{{ overall.band }}</span>{% endif %}
+    </div>
+    <div class="verdict-text">
+      <p class="label">Overall score</p>
+      <p>{{ verdict }}</p>
+      <div class="scale" aria-hidden="true"><span class="tone-poor"></span><span class="tone-needs-work"></span><span class="tone-good"></span><span class="tone-excellent"></span>
+        {% if overall.value is not none %}<i style="left: {{ overall.value }}%"></i>{% endif %}
+      </div>
+      <p class="meta">Score bands: 0–39 Critical · 40–69 Needs attention · 70–89 Good · 90–100 Excellent</p>
+    </div>
+  </div>
+
+  <div class="messages">
+    {% for message in key_messages %}
+    <div class="message">
+      <p class="label">{{ message.label }}</p>
+      <p class="message-headline">{{ message.headline }}</p>
+      <p class="message-detail">{{ message.detail }}</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  {% if score_explanation %}
+  <p class="meta"><strong>How this score was calculated:</strong> {{ score_explanation }}</p>
+  {% endif %}
+
+  <h2>Scorecard</h2>
+  <table class="scorecard">
+    <thead><tr><th scope="col">Area</th><th scope="col">Score</th><th scope="col">Findings</th><th scope="col">Assessed by</th><th scope="col">Priority</th></tr></thead>
+    <tbody>
+      {% for row in scorecard %}
+      <tr>
+        <th scope="row">{{ row.name }}</th>
+        <td><span class="score-text tone-{{ row.score.tone }}">{{ row.score_text }}</span>{% if row.score.band %} <span class="band">{{ row.score.band }}</span>{% endif %}</td>
+        <td class="num">{{ row.findings }}</td>
+        <td>{% if row.provenance %}<span class="chip {{ row.provenance.kind }}">{{ row.provenance.label }}</span>{% else %}—{% endif %}</td>
+        <td>{{ row.priority }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Reading this report</h2>
+  <div class="legend">
+    <p><span class="chip measured">Measured</span> Detected by a deterministic check against the rendered page, or measured by Lighthouse.</p>
+    <p><span class="chip judgment">AI judgment</span> An observation from a language model, not a measurement. Review before acting.</p>
+    <p><span class="chip withheld">Evidence withheld</span> The evidence did not meet the quality threshold, so no assessment was made.</p>
+  </div>
+</section>
+
+{# ──────────────────────── Priority action plan ──────────────────────── #}
+<section class="page" id="actions">
+  <p class="eyebrow">02</p>
+  <h1>Priority action plan</h1>
+  {% if actions %}
+  <p class="lede">{{ actions|length }} {{ "action" if actions|length == 1 else "actions" }}, ranked by when to schedule them, then by user impact and severity. Each is one unit of work: where a single fix resolves findings in more than one category it appears once and names both. The evidence for each is in Category findings.</p>
+  <ol class="actions">
+    {% for action in actions %}
+    <li class="action sev-{{ action.severity }}">
+      <span class="action-rank" aria-hidden="true">{{ loop.index }}</span>
+      <div class="action-body">
+        <div class="card-head">
+          <span class="sev sev-{{ action.severity }}">{{ action.severity_label }}</span>
+          <h3>{{ action.title }}</h3>
+          <span class="chip {{ action.provenance.kind }}">{{ action.provenance.label }}</span>
+        </div>
+        <p>{{ action.description }}</p>
+        <p class="facts">
+          <span><b>Benefits</b> {{ action.categories }}</span>
+          {% for key, value in action.facts %}<span><b>{{ key }}</b> {{ value }}</span>{% endfor %}
+          {% if action.owner %}<span><b>Owner</b> {{ action.owner }}</span>{% endif %}
+        </p>
+        {% if action.closes or action.saving or action.standard %}
+        <p class="tags">
+          {% if action.closes %}<span class="tag">{{ action.closes }}</span>{% endif %}
+          {% if action.saving %}<span class="tag measured-tag">{{ action.saving }}</span>{% endif %}
+          {% if action.standard %}<span class="tag">{{ action.standard }}</span>{% endif %}
+        </p>
+        {% endif %}
+        {% if action.validation %}<p class="meta"><strong>Done when:</strong> {{ action.validation }}</p>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% if actions_total > actions|length %}
+  <p class="meta">{{ actions_total - actions|length }} lower-priority actions are omitted here; their findings are in Category findings.</p>
+  {% endif %}
+  {% else %}
+  <p>No actions arise from the checks performed. See Methodology for tested scope.</p>
+  {% endif %}
+
+  {% if kpi_notes %}
+  <div class="callout">
+    <p class="label">Success measures</p>
+    {% for note in kpi_notes %}<p><strong>Success measure:</strong> {{ note }}</p>{% endfor %}
+    <p class="meta">Outcome scores are how the work above is judged, not tasks in themselves.</p>
+  </div>
+  {% endif %}
+  <p class="meta">Owners appear only when supplied to the audit — AuditPilot does not infer who maintains a component.</p>
+</section>
+
+{# ───────────────────────── Category findings ───────────────────────── #}
+<section class="page" id="findings">
+  <p class="eyebrow">03</p>
+  <h1>Category findings</h1>
+
+  {% for section in sections %}
+  <section class="category" id="cat-{{ section.anchor }}" data-category="{{ section.anchor }}">
+    {# Heading, summary and lead figure stay on one page: a heading stranded
+       at the foot of a page above evidence that starts overleaf reads as an
+       empty category. #}
+    <div class="category-intro">
+    <div class="category-head">
+      <h2>{{ section.name }}</h2>
+      {% if not section.missing %}
+      <span class="score-pill tone-{{ section.score.tone }}">{{ section.score_text }}{% if section.score.band %} · {{ section.score.band }}{% endif %}</span>
+      <span class="chip {{ section.provenance.kind }}">{{ section.provenance.label }}</span>
+      {% endif %}
+    </div>
+
+    {% if section.missing %}
+    <p>This category was not included in the audit.</p>
+    </div>
+    {% else %}
+    {% if section.summary %}<p class="summary">{{ section.summary }}</p>{% endif %}
+    {% if section.score_explanation %}<p class="meta derivation"><strong>Score derivation:</strong> {{ section.score_explanation }}</p>{% endif %}
+
+    {% if section.screenshot %}
+    {% set shot = section.screenshot %}
+    {% if shot.degraded %}
+    <div class="notice">
+      <p><strong>Incomplete render — not used for assessment.</strong></p>
+      <p>{{ shot.reason }}</p>
+      <p>The screenshot below is shown only to document the failed capture. Visual analysis was skipped and this category was not scored; re-run the audit before drawing conclusions about this page's design.</p>
+    </div>
+    {% if shot.src %}
+    <figure class="figure failed">
+      <p class="figure-label">CAPTURE FAILED — NOT ANALYSED</p>
+      <img src="{{ shot.src }}" alt="The failed capture: the page had not finished rendering">
+      {% if shot.measurements %}<p class="meta">Measured: {{ shot.measurements }}</p>{% endif %}
+      <figcaption>Figure 1 — The image above is the actual capture, preserved as diagnostic evidence of the failed render. It is not a rendering fault in this report, and it was not used to assess the page. {{ shot.caption }}</figcaption>
+    </figure>
+    {% endif %}
+    {% elif shot.src %}
+    <figure class="figure">
+      <img src="{{ shot.src }}" alt="Above-the-fold screenshot assessed by the visual analysis">
+      <figcaption>{{ shot.caption }}</figcaption>
+    </figure>
+    {% endif %}
+    {% endif %}
+    </div>{# .category-intro #}
+
+    {% if section.metrics %}
+    <h3 class="sub">Measured metrics</h3>
+    <div class="metrics">
+      {% for m in section.metrics %}
+      <div class="metric rating-{{ m.rating }}">
+        <p class="metric-name"><abbr title="{{ m.label }}">{{ m.short }}</abbr> <span>{{ m.label }}</span></p>
+        <p class="metric-value">{{ m.value }}{% if m.unit %}<small> {{ m.unit }}</small>{% endif %}</p>
+        <div class="metric-track" aria-hidden="true">
+          <span class="seg good" style="width: {{ m.good_pct }}%"></span><span class="seg mid" style="width: {{ m.poor_pct - m.good_pct }}%"></span><span class="seg bad" style="width: {{ 100 - m.poor_pct }}%"></span>
+          <i style="left: {{ m.position }}%"></i>
+        </div>
+        <p class="metric-rating"><span class="rating">{{ m.rating_label }}</span> {{ m.threshold }}</p>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if section.opportunities %}
+    <h3 class="sub">Opportunities measured on this page</h3>
+    <ul class="opportunities">
+      {% for o in section.opportunities %}
+      <li>
+        <p><strong>{{ o.title }}</strong>{% if o.savings %} <span class="tag measured-tag">{{ o.savings }}</span>{% endif %}</p>
+        {% for r in o.resources %}<code>{{ r }}</code>{% endfor %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if section.insights %}
+    <div class="insights">
+      {% for column in section.insights %}
+      <div>
+        <h3 class="sub">{{ column.label }}</h3>
+        {% if column.entries %}
+        <ul>
+          {% for item in column.entries %}
+          <li><strong>{{ item.dimension }}</strong> — {{ item.point }}{% if item.confidence %} <span class="muted">({{ item.confidence }})</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted">None noted.</p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if section.findings %}
+    {% for f in section.findings %}
+    <article class="finding sev-{{ f.severity }}">
+      <div class="card-head">
+        <span class="sev sev-{{ f.severity }}">{{ f.severity_label }}</span>
+        <h3>{{ f.title }}</h3>
+        {% if f.occurrences %}<span class="count">{{ f.occurrences }}</span>{% endif %}
+        <span class="chip {{ f.provenance.kind }}">{{ f.provenance.label }}</span>
+      </div>
+      <p>{{ f.description }}</p>
+      {% if f.evidence %}
+      <div class="evidence{% if f.location %} located{% endif %}">
+        {% if f.location %}
+        {% set loc = f.location %}
+        <figure class="locator">
+          <div class="locator-window">
+            <img src="{{ loc.src }}" alt="" style="width: {{ loc.image_w }}pt; left: {{ loc.image_x }}pt; top: {{ loc.image_y }}pt">
+            <span class="locator-mark" style="left: {{ loc.mark_x }}pt; top: {{ loc.mark_y }}pt; width: {{ loc.mark_w }}pt; height: {{ loc.mark_h }}pt"></span>
+          </div>
+          <figcaption>{{ loc.caption }}</figcaption>
+        </figure>
+        {% endif %}
+        <p class="label">Detected</p>
+        {% for row in f.evidence %}
+        <p class="evidence-row"><code>{{ row.code }}</code>{% if row.where %} <span class="region">{{ row.where }}</span>{% endif %}</p>
+        {% if row.name %}<p class="meta">Accessible name: {{ row.name }}</p>{% endif %}
+        {% endfor %}
+        {% if f.more %}<p class="meta">{{ f.more }}</p>{% endif %}
+      </div>
+      {% endif %}
+      {% if f.facts or f.standard %}
+      <p class="facts">
+        {% for key, value in f.facts %}<span><b>{{ key }}</b> {{ value }}</span>{% endfor %}
+        {% if f.standard %}<span class="standard">{{ f.standard }}</span>{% endif %}
+      </p>
+      {% endif %}
+      {% if f.ai_suggestion %}
+      <div class="suggestion"><p class="label">Suggested replacement · AI-generated, review before use</p><p>{{ f.ai_suggestion }}</p></div>
+      {% endif %}
+      {% if f.validation %}<p class="meta"><strong>How to validate:</strong> {{ f.validation }}</p>{% endif %}
+    </article>
+    {% endfor %}
+    {% else %}
+    <p class="empty">{{ section.empty_message }}</p>
+    {% endif %}
+    {% endif %}
+  </section>
+  {% endfor %}
+</section>
+
+{# ──────────────────────────── Methodology ──────────────────────────── #}
+<section class="page" id="methodology">
+  <p class="eyebrow">04</p>
+  <h1>Methodology</h1>
+  <p class="lede">Every score in this report is produced by the process described here. Conclusions outside this scope are not supported by this audit.</p>
+
+  <dl class="facts-table">
+    {% for key, value in methodology.rows %}
+    <div><dt>{{ key }}</dt><dd>{{ value }}</dd></div>
+    {% endfor %}
+  </dl>
+
+  <h2>Scoring model</h2>
+  {% if methodology.weights %}
+  <p>Categories are weighted by user and business impact: {{ methodology.weights }}. Categories without a score are excluded and the remaining weights renormalized.</p>
+  {% endif %}
+  {% if methodology.score_explanation %}<p class="meta">{{ methodology.score_explanation }}</p>{% endif %}
+  <p>Rule-based categories start at 100 and deduct per finding by severity, with a cap per check so one repeated issue cannot zero a category on its own. A category containing an unresolved critical failure is capped at 50. Performance reports Lighthouse's own score, and the AI-assisted categories report the model's holistic score — neither is deduction-based, and both are labelled as such.</p>
+
+  {% if methodology.coverage %}
+  <h2>Coverage by category</h2>
+  {% for c in methodology.coverage %}
+  <div class="coverage">
+    <h3>{{ c.name }} <span class="muted">— {{ c.method }}</span></h3>
+    {% if c.tested %}<p><strong>Tested:</strong> {{ c.tested }}</p>{% endif %}
+    {% if c.not_tested %}<p><strong>Not tested:</strong> {{ c.not_tested }}</p>{% endif %}
+    {% if c.notes %}<p class="meta">{{ c.notes }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  {% if methodology.limitations %}
+  <h2>Scope limitations</h2>
+  <ul class="limitations">
+    {% for item in methodology.limitations %}<li>{{ item }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+{# ───────────────────────────── Appendix ───────────────────────────── #}
+{% if appendix %}
+<section class="page" id="appendix">
+  <p class="eyebrow">05</p>
+  <h1>Appendix — technical detail</h1>
+  <p class="lede">Machine-readable identifiers for every finding, for the team implementing the fixes. CSS selectors are computed from the page as rendered at audit time and may change when the markup changes; use the DOM excerpt in the finding to confirm the element.</p>
+  <table class="appendix">
+    <thead><tr><th scope="col">Rule</th><th scope="col">Category</th><th scope="col">Element / selector</th><th scope="col">Region</th></tr></thead>
+    <tbody>
+      {% for row in appendix %}
+      <tr><td><code>{{ row.rule }}</code></td><td>{{ row.category }}</td><td><code>{{ row.locator }}</code></td><td>{{ row.region }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+</body>
+</html>

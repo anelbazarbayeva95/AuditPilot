@@ -9,10 +9,11 @@ import { formatDisplayUrl } from "@/lib/utils"
 import type { ReportJob, ReportJobStep, StepState } from "@/types/audit"
 
 const POLL_INTERVAL_MS = 1200
+// An audit normally takes about a minute; queued behind others it can take a
+// few. Past this, something is stuck and waiting longer won't help.
+const MAX_WAIT_MS = 8 * 60 * 1000
 
-/** Exported so the homepage's "Watch it audit, live" demo can reuse the exact
- *  same step labels/order instead of drifting out of sync with the real flow. */
-export const STEP_LABELS: Record<ReportJobStep, string> = {
+const STEP_LABELS: Record<ReportJobStep, string> = {
   scrape: "Scraping the page",
   accessibility: "Accessibility checks",
   seo: "SEO checks",
@@ -21,7 +22,7 @@ export const STEP_LABELS: Record<ReportJobStep, string> = {
   visual: "Visual review (screenshots + Gemini)",
 }
 
-export const STEP_ORDER: ReportJobStep[] = [
+const STEP_ORDER: ReportJobStep[] = [
   "scrape",
   "accessibility",
   "seo",
@@ -44,11 +45,11 @@ function isLocationState(state: unknown): state is LocationState {
 function StepIcon({ state }: { state: StepState }) {
   switch (state) {
     case "completed":
-      return <CheckCircle2 className="size-[13px] text-primary" strokeWidth={3} />
+      return <CheckCircle2 className="size-[13px] text-status-good" strokeWidth={3} />
     case "failed":
       return <AlertCircle className="size-[13px] text-destructive" strokeWidth={3} />
     case "running":
-      return <Loader2 className="size-[13px] animate-spin text-primary" strokeWidth={3} />
+      return <Loader2 className="size-[13px] animate-spin text-foreground motion-reduce:animate-none" strokeWidth={3} />
     default:
       return <Circle className="size-1.5 fill-border text-border" />
   }
@@ -67,29 +68,52 @@ export function AuditProgressPage() {
     if (!state) return
 
     let cancelled = false
+    // Polling stops for good once the job reaches a terminal state, the
+    // server no longer knows it, or it overruns MAX_WAIT_MS — a stuck job
+    // must not leave this page polling forever.
+    let stopped = false
+    const startedAt = Date.now()
+
+    function stop() {
+      stopped = true
+      clearInterval(interval)
+    }
 
     async function poll() {
+      if (stopped) return
+      if (Date.now() - startedAt > MAX_WAIT_MS) {
+        stop()
+        setPollError(
+          "This audit is taking far longer than expected, so it has been abandoned. Try again in a few minutes."
+        )
+        return
+      }
       try {
         const current = await getReportJob(state!.jobId)
         if (cancelled) return
         setJob(current)
+        setPollError(null)
 
-        if (current.status === "completed" && current.result && !navigatedRef.current) {
+        if (current.status === "failed") {
+          stop()
+        } else if (current.status === "completed" && current.result && !navigatedRef.current) {
+          stop()
           navigatedRef.current = true
           navigate("/results", { state: { report: current.result, url: state!.url } })
         }
       } catch (err) {
         if (cancelled) return
+        if (err instanceof ApiError && err.status === 404) stop()
+        // Anything else may be a blip (a cold start, a dropped connection):
+        // say so, and keep polling until the wait limit.
         setPollError(
           err instanceof ApiError ? err.message : "Lost connection to the AuditPilot API."
         )
       }
     }
 
+    const interval = setInterval(poll, POLL_INTERVAL_MS)
     poll()
-    const interval = setInterval(() => {
-      if (!navigatedRef.current) poll()
-    }, POLL_INTERVAL_MS)
 
     return () => {
       cancelled = true
@@ -116,8 +140,12 @@ export function AuditProgressPage() {
   const runningStep = STEP_ORDER.find((step) => (job?.progress[step] ?? "pending") === "running")
   const runningAgentIndex = runningStep ? AGENT_STEPS.indexOf(runningStep) : -1
   const pct = job ? Math.round((completedCount / STEP_ORDER.length) * 100) : 0
-  const agentLabel =
-    completedCount >= STEP_ORDER.length
+  // One instance runs one audit at a time (MAX_CONCURRENT_AUDITS); a second
+  // waits as "pending". Saying so beats a "Starting…" that never moves.
+  const queued = job?.status === "pending"
+  const agentLabel = queued
+    ? "Queued — another audit is running; yours starts as soon as it finishes"
+    : completedCount >= STEP_ORDER.length
       ? "Finishing up"
       : runningStep === "scrape"
         ? "Preparing page"
@@ -170,12 +198,23 @@ export function AuditProgressPage() {
             </div>
 
             <div className="mt-5 flex items-center justify-between">
-              <span className="text-[13px] font-semibold text-muted-foreground">{agentLabel}</span>
-              <span className="font-display text-sm font-bold">{pct}%</span>
+              {/* Announced as it changes, so a screen-reader user hears progress
+                  without having to go looking for it. */}
+              <span role="status" aria-live="polite" className="text-[13px] font-semibold text-muted-foreground">
+                {agentLabel}
+              </span>
+              <span className="font-display text-sm font-bold" aria-hidden="true">{pct}%</span>
             </div>
-            <div className="mt-2 h-[5px] overflow-hidden rounded-full bg-secondary">
+            <div
+              className="mt-2 h-[5px] overflow-hidden rounded-full bg-secondary"
+              role="progressbar"
+              aria-label="Audit progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={pct}
+            >
               <div
-                className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out"
+                className="h-full rounded-full bg-ink transition-[width] duration-500 ease-out motion-reduce:transition-none"
                 style={{ width: `${pct}%` }}
               />
             </div>
@@ -189,9 +228,11 @@ export function AuditProgressPage() {
                   <li key={step} className="flex items-center gap-3.5">
                     <span
                       className={`flex size-[26px] shrink-0 items-center justify-center rounded-full border-2 ${
-                        done || active
-                          ? "border-primary"
-                          : stepState === "failed"
+                        done
+                          ? "border-status-good"
+                          : active
+                            ? "border-foreground"
+                            : stepState === "failed"
                             ? "border-destructive"
                             : "border-border"
                       }`}
@@ -202,6 +243,9 @@ export function AuditProgressPage() {
                       className={`text-base ${done || active ? "text-foreground" : "text-muted-foreground/60"}`}
                     >
                       {STEP_LABELS[step]}
+                      <span className="sr-only">
+                        {done ? " — done" : active ? " — in progress" : stepState === "failed" ? " — failed" : " — waiting"}
+                      </span>
                     </span>
                   </li>
                 )

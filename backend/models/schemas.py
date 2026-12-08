@@ -7,11 +7,22 @@ the orchestrator, and the individual agents. No business logic here.
 
 from __future__ import annotations
 
+import warnings
+from collections import Counter
 from datetime import datetime
 from enum import Enum
 from typing import Optional
 
 from pydantic import BaseModel, Field, HttpUrl
+
+# `copy` is a category name in the public JSON contract, and BaseModel.copy()
+# is a deprecated v1 method nobody here calls; renaming the field would break
+# every client for a warning. Filter exactly that one.
+warnings.filterwarnings(
+    "ignore",
+    message=r'Field name "copy" in "\w+" shadows an attribute in parent "BaseModel"',
+    category=UserWarning,
+)
 
 
 class AuditCategory(str, Enum):
@@ -111,13 +122,13 @@ class AuditRequest(BaseModel):
 
 
 class ScrapeRequest(BaseModel):
-    """Incoming request to scrape a single URL (POST /audit, Milestone 1)."""
+    """Incoming request to audit a single URL (POST /report/jobs)."""
 
     url: HttpUrl
 
 
 # ---------------------------------------------------------------------------
-# Scraped page data (Milestone 1: Playwright scraping)
+# Scraped page data (Playwright scraping)
 # ---------------------------------------------------------------------------
 
 class ImageData(BaseModel):
@@ -145,6 +156,13 @@ class ImageData(BaseModel):
         description="Nearest real landmark ancestor (Header/Navigation/Footer/Main content), "
         "or None if the element isn't inside one.",
     )
+    hidden_from_at: Optional[bool] = Field(
+        default=None,
+        description="True when the element is hidden from assistive technology at audit time "
+        "(not rendered, visibility:hidden, or inside aria-hidden=\"true\"/inert), so a screen "
+        "reader never encounters it. None means not computed (older payloads) and is treated "
+        "as exposed.",
+    )
 
 
 class ButtonData(BaseModel):
@@ -168,7 +186,7 @@ class ButtonData(BaseModel):
     name_source: Optional[str] = Field(
         default=None,
         description="Which mechanism supplied `accessible_name` — 'aria-labelledby', "
-        "'aria-label', 'content', 'value', 'title', or 'none'.",
+        "'aria-label', 'content' (visible text, or an icon's alt, aria-label or SVG title), 'value', 'title', or 'none'.",
     )
     dom_excerpt: Optional[str] = Field(
         default=None, description="Truncated real outerHTML of this element."
@@ -182,6 +200,13 @@ class ButtonData(BaseModel):
         default=None,
         description="Nearest real landmark ancestor (Header/Navigation/Footer/Main content), "
         "or None if the element isn't inside one.",
+    )
+    hidden_from_at: Optional[bool] = Field(
+        default=None,
+        description="True when the element is hidden from assistive technology at audit time "
+        "(not rendered, visibility:hidden, or inside aria-hidden=\"true\"/inert), so a screen "
+        "reader never encounters it. None means not computed (older payloads) and is treated "
+        "as exposed.",
     )
 
 
@@ -202,6 +227,35 @@ class InputData(BaseModel):
         description="Whether the field has an associated accessible name "
         "(label[for], wrapping <label>, aria-label, or aria-labelledby)."
     )
+    placeholder: Optional[str] = Field(
+        default=None,
+        description="The field's placeholder attribute, if any. Browsers fall back to it for "
+        "the accessible name when there's no label, but it vanishes once the user types.",
+    )
+    title: Optional[str] = Field(
+        default=None,
+        description="The field's title attribute, if any: the other fallback name source, "
+        "shown only as a hover tooltip.",
+    )
+    selector: Optional[str] = Field(
+        default=None,
+        description="CSS selector computed from real DOM structure, as for images and buttons.",
+    )
+    section: Optional[str] = Field(
+        default=None,
+        description="Nearest real landmark ancestor (Header/Navigation/Footer/Main content), "
+        "or None if the element isn't inside one.",
+    )
+    dom_excerpt: Optional[str] = Field(
+        default=None, description="Truncated real outerHTML of this element."
+    )
+    hidden_from_at: Optional[bool] = Field(
+        default=None,
+        description="True when the element is hidden from assistive technology at audit time "
+        "(not rendered, visibility:hidden, or inside aria-hidden=\"true\"/inert), so a screen "
+        "reader never encounters it. None means not computed (older payloads) and is treated "
+        "as exposed.",
+    )
 
 
 class ScrapedPageData(BaseModel):
@@ -216,7 +270,15 @@ class ScrapedPageData(BaseModel):
     )
     title: Optional[str] = None
     meta_description: Optional[str] = None
-    h1_tags: list[str] = Field(default_factory=list)
+    h1_tags: list[str] = Field(
+        default_factory=list,
+        description="Text of every <h1> in the HTML, hidden or not: what a crawler sees.",
+    )
+    hidden_h1_tags: list[str] = Field(
+        default_factory=list,
+        description="The subset of h1_tags hidden from assistive technology at audit time "
+        "(e.g. inactive carousel slides). A screen reader encounters h1_tags minus these.",
+    )
     h2_tags: list[str] = Field(default_factory=list)
     images: list[ImageData] = Field(default_factory=list)
     buttons: list[ButtonData] = Field(default_factory=list)
@@ -226,10 +288,30 @@ class ScrapedPageData(BaseModel):
         default_factory=dict,
         description="Open Graph meta tags keyed by lowercase property, e.g. 'og:title' -> content",
     )
+    body_text: Optional[str] = Field(
+        default=None,
+        description="Visible text of the page's <main> (or <body>), whitespace-collapsed and "
+        "truncated. innerText, so content hidden at audit time is excluded.",
+    )
+
+    def exposed_h1_tags(self) -> list[str]:
+        """h1_tags minus hidden_h1_tags: the headings a visitor or screen reader meets.
+
+        A multiset difference, so two H1s with the same text where only one is
+        hidden still leave one exposed.
+        """
+        hidden = Counter(self.hidden_h1_tags)
+        exposed = []
+        for text in self.h1_tags:
+            if hidden[text]:
+                hidden[text] -= 1
+            else:
+                exposed.append(text)
+        return exposed
 
 
 # ---------------------------------------------------------------------------
-# Accessibility agent (Milestone 2)
+# Accessibility agent
 # ---------------------------------------------------------------------------
 
 class AccessibilityCheck(str, Enum):
@@ -284,10 +366,16 @@ class AccessibilityResult(BaseModel):
 
     score: float = Field(ge=0, le=100)
     findings: list[AccessibilityFinding] = Field(default_factory=list)
+    hidden_elements_skipped: int = Field(
+        default=0,
+        description="Images, buttons, form fields and <h1>s not checked because they were "
+        "hidden from assistive technology at audit time. Stated in the summary, never dropped "
+        "silently.",
+    )
 
 
 # ---------------------------------------------------------------------------
-# SEO agent (Milestone 3)
+# SEO agent
 # ---------------------------------------------------------------------------
 
 class SEOCheck(str, Enum):
@@ -332,7 +420,7 @@ class SEOResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Copy agent (Milestone 4 — Gemini-powered)
+# Copy agent (Gemini-powered)
 # ---------------------------------------------------------------------------
 
 class CopyDimension(str, Enum):
@@ -384,7 +472,7 @@ class CopyResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Performance agent (Milestone 7 — Lighthouse)
+# Performance agent (Lighthouse)
 # ---------------------------------------------------------------------------
 
 class PerformanceCheck(str, Enum):
@@ -464,7 +552,7 @@ class PerformanceResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Visual agent (Milestone 11 — Gemini vision analysis of screenshots)
+# Visual agent (Gemini vision analysis of screenshots)
 # ---------------------------------------------------------------------------
 
 class VisualDimension(str, Enum):
@@ -485,6 +573,24 @@ class VisualInsight(BaseModel):
         default=None,
         description="Gemini's self-reported certainty in this specific observation, if provided.",
     )
+
+
+class ElementBox(BaseModel):
+    """Where one flagged element sat in the viewport screenshot.
+
+    Measured in the browser at capture time, keyed by the same computed
+    selector the scraper attaches to findings, so the dashboard and the PDF can
+    outline the element on the real capture instead of describing its location.
+    Coordinates are fractions (0-1) of the viewport, so they hold at any display
+    size. Only elements actually visible above the fold get one: a finding
+    without a box is simply not drawn, never placed approximately.
+    """
+
+    selector: str
+    left: float = Field(ge=0, le=1)
+    top: float = Field(ge=0, le=1)
+    width: float = Field(gt=0, le=1)
+    height: float = Field(gt=0, le=1)
 
 
 class ScreenshotQuality(BaseModel):
@@ -680,18 +786,15 @@ class CategoryResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Orchestrator (Milestone 5)
+# Rule-based and copy results, combined
 # ---------------------------------------------------------------------------
 
 class AuditResult(BaseModel):
-    """Aggregated output of AuditOrchestrator.run(): one result per agent, plus an overall score.
+    """The rule-based and copy results for one page, before Performance and Visual join them.
 
-    Note: the `copy` field name intentionally matches the spec's output shape
-    ({overall_score, accessibility, seo, copy}). It shadows BaseModel's
-    deprecated `.copy()` (Pydantic v1-era; superseded by `.model_copy()` in
-    v2), which Pydantic flags with a harmless UserWarning at class-definition
-    time. Field access always resolves to this field's value, not the
-    deprecated method, so `result.copy.score` etc. behaves as expected.
+    The `copy` field shadows BaseModel's deprecated v1 `.copy()` (superseded by
+    `.model_copy()`); field access resolves to the field, and the warning that
+    Pydantic raises about it is filtered at the top of this module.
     """
 
     overall_score: Optional[float] = Field(
@@ -702,32 +805,8 @@ class AuditResult(BaseModel):
     copy: CategoryResult
 
 
-class PdfReportRequest(BaseModel):
-    """Request body for POST /report/pdf (Milestone 8).
-
-    Accepts an already-computed AuditResult (e.g. from POST /audit/full) so
-    the PDF is built from real data without re-running the audit. Performance
-    is passed separately since PerformanceAgent isn't wired into
-    AuditOrchestrator/AuditResult yet.
-
-    Superseded by StructuredPdfReportRequest (POST /report/pdf/full) for the
-    current job-based flow, where the frontend already has one combined
-    StructuredAuditReport instead of a bare AuditResult + separate
-    performance/visual results. Kept as-is so its existing callers/tests
-    keep working.
-    """
-
-    url: HttpUrl
-    result: AuditResult
-    performance: Optional[CategoryResult] = None
-    visual: Optional[CategoryResult] = None
-    screenshot_viewport_base64: Optional[str] = Field(
-        default=None, description="Above-the-fold screenshot PNG, base64-encoded, embedded in the Visual section."
-    )
-
-
 # ---------------------------------------------------------------------------
-# Structured report (Milestone 9 — combines all four agents)
+# Structured report (combines all five agents)
 # ---------------------------------------------------------------------------
 
 class RunContext(BaseModel):
@@ -788,7 +867,7 @@ class StructuredAuditReport(BaseModel):
     prioritized issue list and the action-item list, since each entry already
     names the problem (title/description) and its fix.
 
-    `screenshot_*_base64` (Milestone 11) are the raw PNGs VisualAgent analyzed,
+    `screenshot_*_base64` are the raw PNGs VisualAgent analyzed,
     base64-encoded so the frontend can render them directly without a
     separate file-serving endpoint. Both are None if screenshot capture
     failed (VisualAgent's failure is isolated like every other agent's).
@@ -817,6 +896,11 @@ class StructuredAuditReport(BaseModel):
     screenshot_viewport_base64: Optional[str] = Field(
         default=None, description="Above-the-fold viewport screenshot PNG, base64-encoded."
     )
+    element_boxes: list[ElementBox] = Field(
+        default_factory=list,
+        description="Viewport-screenshot positions of flagged elements that were visible above "
+        "the fold, keyed by Recommendation.selector. Empty when the capture was degraded.",
+    )
     screenshot_quality: Optional[ScreenshotQuality] = Field(
         default=None,
         description="Measured usability of the captured render. A 'degraded' result is disclosed "
@@ -825,6 +909,11 @@ class StructuredAuditReport(BaseModel):
     )
     run_context: Optional[RunContext] = Field(
         default=None, description="Methodology: how, when, and under what conditions this ran."
+    )
+    signature: Optional[str] = Field(
+        default=None,
+        description="HMAC-SHA256 over the rest of the report, set by the server when the job "
+        "finishes (report_signing.py). The PDF endpoint renders only reports that verify.",
     )
 
 
@@ -842,7 +931,7 @@ class StructuredPdfReportRequest(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Background report jobs (Milestone 10 — real polling-based progress)
+# Background report jobs (real polling-based progress)
 # ---------------------------------------------------------------------------
 
 class ReportJob(BaseModel):

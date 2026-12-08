@@ -34,7 +34,12 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements-dev.txt
+      # The PDF is printed by headless Chromium; tests/test_pdf_render.py
+      # prints a real one, and REQUIRE_PDF_BROWSER turns its skip into a failure.
+      - run: python -m playwright install --with-deps chromium
       - run: pytest -q
+        env:
+          REQUIRE_PDF_BROWSER: "1"
 
   frontend:
     name: Frontend lint and build

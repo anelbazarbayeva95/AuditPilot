@@ -1,5 +1,5 @@
 """
-Unit tests for GeminiClient (Milestone 4).
+Unit tests for GeminiClient.
 
 No network access or real API key is used — these tests only verify the
 lazy-initialization contract (construction never requires an API key; it's
@@ -91,8 +91,20 @@ async def test_generate_content_passes_model_and_prompt_through():
     assert fake_client.models.last_call["config"].temperature == 0.7
 
 
+async def test_system_instruction_and_json_mode_reach_the_api():
+    client = GeminiClient(api_key="fake-key-for-test")
+    fake_client = _FakeGenaiClient(response=_Response("{}"))
+    client._client = fake_client
+
+    await client.generate_content("page data", system_instruction="You are an auditor.", json_output=True)
+
+    config = fake_client.models.last_call["config"]
+    assert config.system_instruction == "You are an auditor."
+    assert config.response_mime_type == "application/json"
+
+
 # ---------------------------------------------------------------------------
-# generate_content_with_images (Milestone 11 — VisualAgent)
+# generate_content_with_images (VisualAgent)
 # ---------------------------------------------------------------------------
 
 async def test_generate_content_with_images_raises_without_api_key(monkeypatch):
@@ -133,3 +145,11 @@ async def test_generate_content_with_images_sends_prompt_and_image_parts():
     # Each image part wraps the original bytes (google.genai.types.Part.from_bytes).
     assert contents[1].inline_data.data == b"png-one"
     assert contents[2].inline_data.data == b"png-two"
+
+
+def test_default_temperature_is_zero():
+    # Repeat audits of the same page should agree; at 0.3 two python.org runs
+    # 28s apart scored Copy 65 and 60.
+    from gemini_client import DEFAULT_TEMPERATURE
+
+    assert DEFAULT_TEMPERATURE == 0.0

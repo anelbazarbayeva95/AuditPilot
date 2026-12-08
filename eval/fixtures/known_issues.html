@@ -14,23 +14,31 @@
   <main>
     <h1>First heading</h1>
     <h1>Second heading</h1>  <!-- AuditPilot: multiple_h1. axe: no equivalent rule. -->
+    <h1 style="display:none">Hidden slide heading</h1>  <!-- hidden: AuditPilot's count stays at 2 -->
 
     <img src="a.png">                       <!-- both flag -->
     <img src="b.png" alt="">                <!-- neither: decorative -->
     <img src="c.png" alt="A described image">
     <img src="d.png" aria-label="Named by ARIA">  <!-- axe passes; AuditPilot flags (no alt attribute) -->
-    <img src="e.png" style="display:none">  <!-- not rendered: axe skips it; AuditPilot flags it, hidden_from_at=true -->
+    <img src="e.png" style="display:none">  <!-- hidden: neither flags -->
+    <img src="f.png" style="position:absolute; left:-9999px">  <!-- off-screen but exposed: both flag -->
+    <img src="g.png" style="opacity:0">     <!-- transparent but exposed: both flag -->
 
     <button></button>                       <!-- both flag -->
     <button aria-label="Close"></button>
     <button>Submit</button>
     <div role="button"></div>               <!-- both flag (axe: aria-command-name) -->
     <input type="submit" value="">          <!-- both flag (axe: input-button-name) -->
+    <button><img src="search.png" alt="Search"></button>  <!-- named by the icon's alt: neither flags -->
+    <button><svg aria-hidden="true" width="10" height="10"></svg></button>  <!-- decorative icon only: both flag -->
+    <button style="display:none"></button>  <!-- hidden: neither flags -->
+    <div aria-hidden="true"><button></button></div>  <!-- hidden from AT: neither flags -->
 
     <input type="text" name="unlabelled">   <!-- both flag -->
     <input type="text" name="placeholder_only" placeholder="Email">  <!-- axe passes; AuditPilot flags -->
     <label for="ok">Name</label><input type="text" id="ok" name="ok">
     <select name="choice"><option>One</option></select>  <!-- both flag (axe: select-name) -->
+    <div style="display:none"><input type="email" name="honeypot"></div>  <!-- hidden: neither flags -->
   </main>
 </body>
 </html>

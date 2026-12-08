@@ -15,7 +15,7 @@ import type { Severity } from "@/types/audit"
  * is the same buildIssueCardContent() output IssueItem already computes.
  *
  * Opened from one of two entry points on the card (see IssueItem.tsx):
- * "Inspect Issue" opens at the top; "Generate Fix" opens scrolled straight
+ * "Details" opens at the top; "Show fix" opens scrolled straight
  * to the Recommended Fix section via `focusSection="fix"`. Both show the
  * same real, already-computed data — there's no separate AI call here.
  */

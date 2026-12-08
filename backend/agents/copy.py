@@ -1,5 +1,5 @@
 """
-Copy / messaging quality agent (Milestone 4 — first Gemini-powered agent).
+Copy / messaging quality agent (first Gemini-powered agent).
 
 Unlike the accessibility/SEO agents (static rule checks), this agent sends
 scraped page copy to Gemini and asks it to holistically evaluate five
@@ -23,7 +23,7 @@ from typing import Any, Optional, Union
 
 from agents.base import BaseAgent
 from agents.prioritization import prioritize
-from agents.prompts.copy import build_copy_prompt
+from agents.prompts.copy import COPY_ANALYSIS_SYSTEM_PROMPT, MAX_BODY_TEXT_CHARS, build_copy_prompt
 from gemini_client import GeminiClient, GeminiClientError
 from labels import humanize, pluralize
 from models.schemas import (
@@ -107,7 +107,9 @@ class CopyAgent(BaseAgent):
         prompt = build_copy_prompt(page_data)
 
         try:
-            raw_response = await self._gemini_client.generate_content(prompt)
+            raw_response = await self._gemini_client.generate_content(
+                prompt, system_instruction=COPY_ANALYSIS_SYSTEM_PROMPT, json_output=True
+            )
         except GeminiClientError as exc:
             logger.warning("copy_agent.gemini_call failed error=%s", exc)
             raise CopyAgentError(f"Gemini request failed: {exc}") from exc
@@ -157,12 +159,13 @@ def coverage() -> CategoryCoverage:
             "Brand voice and tone guidelines",
             "Legal and regulatory review",
             "Localization and translation quality",
-            "Body copy below the headings and CTAs captured",
+            f"Visible text beyond the first {MAX_BODY_TEXT_CHARS:,} characters",
         ],
         method=CoverageMethod.AI_ASSISTED,
         notes=(
             "Model-generated judgment over the page's title, meta description, headings, CTA "
-            "text, and link text. Observations are opinions with stated confidence, not measurements."
+            "text, link text, and visible body text, all as rendered at audit time. "
+            "Observations are opinions with stated confidence, not measurements."
         ),
     )
 

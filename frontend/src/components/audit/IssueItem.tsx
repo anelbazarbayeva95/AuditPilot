@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Eye, Wand2 } from "lucide-react"
+import { Eye, Wrench } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { IssueDetailModal } from "@/components/audit/IssueDetailModal"
@@ -30,13 +30,12 @@ const TIMING_LABEL: Record<TimingBand, string> = {
  * paragraph by paragraph. The why-it-matters/recommended-fix explanation is
  * still here, just secondary — smaller, muted, below the evidence.
  *
- * The card stays compact; two explicit, equally-sized actions both open
- * IssueDetailModal with the full why/fix text, affected element, and
- * technical details — "Inspect Issue" opens it at the top, "Generate Fix"
- * opens it scrolled straight to the Recommended Fix section. Same real data
- * either way, just a different entry point depending on what the user
- * already knows they want. Severity/effort are plain status badges, never
- * styled to look like a third action.
+ * The card stays compact; two quiet text actions both open IssueDetailModal
+ * with the full why/fix text, affected element, and technical details —
+ * "Details" at the top, "Show fix" scrolled to the Recommended Fix section.
+ * (It used to say "Generate Fix", which claimed work that never happened: the
+ * fix is static text that was already written.) Severity/effort are plain
+ * status badges, never styled to look like a third action.
  */
 export function IssueItem({
   id,
@@ -205,22 +204,22 @@ export function IssueItem({
           </div>
         )}
 
-        <div className="mt-1 flex flex-col gap-2 print:hidden sm:flex-row">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 print:hidden">
           <button
             type="button"
             onClick={() => setModalFocus("top")}
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border px-4 text-sm font-semibold text-foreground/80 transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:flex-none"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded text-[13px] font-semibold text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
-            <Eye className="size-4" />
-            Inspect Issue
+            <Eye className="size-4" aria-hidden="true" />
+            Details
           </button>
           <button
             type="button"
             onClick={() => setModalFocus("fix")}
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:flex-none"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded text-[13px] font-semibold text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
-            <Wand2 className="size-4" />
-            Generate Fix
+            <Wrench className="size-4" aria-hidden="true" />
+            Show fix
           </button>
         </div>
       </li>

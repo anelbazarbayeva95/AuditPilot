@@ -1,5 +1,5 @@
 """
-Unit tests for AccessibilityAgent (Milestone 2).
+Unit tests for AccessibilityAgent.
 
 Covers each rule in isolation (missing alt text, multiple h1, empty buttons,
 missing labels, missing page title), a clean page with no findings, the
@@ -82,7 +82,7 @@ class TestMultipleH1:
 
     def test_zero_h1_not_flagged_by_this_check(self, agent):
         # This agent only checks for *multiple* h1s, not zero — a missing
-        # h1 is out of scope for Milestone 2.
+        # h1 is out of scope for this check.
         result = agent.run_checks(make_page(h1_tags=[]))
         checks = [f.check for f in result.findings]
         assert AccessibilityCheck.MULTIPLE_H1 not in checks
@@ -166,7 +166,17 @@ class TestEmptyButtons:
         )
         matches = [f for f in result.findings if f.check == AccessibilityCheck.EMPTY_BUTTON]
         assert matches[0].context == "#newsletter-submit"
-        assert "#newsletter-submit" in matches[0].message
+        # The locator is evidence, not prose: the message stays in plain words.
+        assert "#newsletter-submit" not in matches[0].message
+
+    def test_message_says_what_and_where_in_plain_words(self, agent):
+        result = agent.run_checks(make_page(buttons=[ButtonData(
+            text="", section="Header", selector="body > header > div > button:nth-of-type(2)",
+            dom_excerpt='<button class="cart"><svg aria-hidden="true"></svg></button>',
+        )]))
+        [finding] = [f for f in result.findings if f.check == AccessibilityCheck.EMPTY_BUTTON]
+        assert finding.message == "An icon-only button in the header has no accessible name."
+        assert ">" not in finding.message
 
     def test_empty_button_with_class_but_no_id_uses_class(self, agent):
         result = agent.run_checks(
@@ -252,6 +262,40 @@ class TestMissingLabels:
         checks = [f.check for f in result.findings]
         assert AccessibilityCheck.MISSING_LABEL not in checks
 
+
+    def test_title_only_field_names_the_fallback_instead_of_claiming_empty(self, agent):
+        # habitat.org's search box: <input title="Search">. Browsers and axe-core
+        # take the title as the name, so "accessible name is empty" would be false.
+        result = agent.run_checks(
+            make_page(inputs=[InputData(type="text", name="q", has_label=False, title="Search")])
+        )
+        [finding] = [f for f in result.findings if f.check == AccessibilityCheck.MISSING_LABEL]
+        assert finding.severity == Severity.LOW
+        assert 'title attribute ("Search")' in finding.message
+        assert finding.accessible_name_computation.endswith('name falls back to title="Search"')
+        assert "empty" not in finding.accessible_name_computation
+
+    def test_placeholder_only_field_names_the_fallback(self, agent):
+        result = agent.run_checks(
+            make_page(inputs=[InputData(
+                type="text", name="query", has_label=False, placeholder="search craigslist"
+            )])
+        )
+        [finding] = [f for f in result.findings if f.check == AccessibilityCheck.MISSING_LABEL]
+        assert finding.severity == Severity.LOW
+        assert 'placeholder ("search craigslist")' in finding.message
+        assert finding.accessible_name_computation.endswith(
+            'name falls back to placeholder="search craigslist"'
+        )
+
+    def test_title_wins_over_placeholder_as_in_the_browser(self, agent):
+        result = agent.run_checks(
+            make_page(inputs=[InputData(
+                type="text", name="q", has_label=False, title="Site search", placeholder="Type here"
+            )])
+        )
+        [finding] = [f for f in result.findings if f.check == AccessibilityCheck.MISSING_LABEL]
+        assert 'title="Site search"' in finding.accessible_name_computation
 
 class TestScoringCap:
     def test_many_findings_in_one_check_are_capped(self, agent):
@@ -439,3 +483,88 @@ class TestCoverageAndProvenance:
         summary = (await agent.analyze("https://example.com", {"page_data": page})).summary
 
         assert "1 accessibility issue " in summary
+
+
+# ---------------------------------------------------------------------------
+# Elements hidden from assistive technology
+# ---------------------------------------------------------------------------
+# A screen reader never meets an element that isn't rendered or sits under
+# aria-hidden="true", so flagging it is a false positive. The axe-core
+# comparison in eval/ found these were most of AuditPilot's over-reporting.
+
+
+class TestHiddenElements:
+    def test_hidden_image_without_alt_is_not_flagged(self, agent):
+        page = make_page(images=[ImageData(src="slide-2.png", alt=None, hidden_from_at=True)])
+        assert agent.run_checks(page).findings == []
+
+    def test_exposed_image_without_alt_is_still_flagged(self, agent):
+        page = make_page(images=[ImageData(src="hero.png", alt=None, hidden_from_at=False)])
+        [finding] = agent.run_checks(page).findings
+        assert finding.check == AccessibilityCheck.MISSING_ALT_TEXT
+
+    def test_unknown_visibility_counts_as_exposed(self, agent):
+        # Older payloads have no hidden_from_at; they must behave as before.
+        page = make_page(images=[ImageData(src="hero.png", alt=None)])
+        assert len(agent.run_checks(page).findings) == 1
+
+    def test_hidden_button_without_name_is_not_flagged(self, agent):
+        page = make_page(buttons=[ButtonData(text="", accessible_name="", hidden_from_at=True)])
+        assert agent.run_checks(page).findings == []
+
+    def test_hidden_unlabelled_field_is_not_flagged(self, agent):
+        page = make_page(inputs=[InputData(type="email", name="honeypot", has_label=False, hidden_from_at=True)])
+        assert agent.run_checks(page).findings == []
+
+    def test_hidden_h1s_do_not_count_toward_multiple_h1(self, agent):
+        page = make_page(
+            h1_tags=["Slide one", "Slide two", "Slide three"],
+            hidden_h1_tags=["Slide two", "Slide three"],
+        )
+        assert agent.run_checks(page).findings == []
+
+    def test_repeated_h1_text_is_matched_as_a_multiset(self, agent):
+        # Two visible "News" headings and one hidden one: still two exposed h1s.
+        page = make_page(h1_tags=["News", "News", "News"], hidden_h1_tags=["News"])
+        [finding] = agent.run_checks(page).findings
+        assert finding.check == AccessibilityCheck.MULTIPLE_H1
+        assert "2 <h1> tags" in finding.message
+
+    async def test_summary_states_how_many_hidden_elements_were_skipped(self, agent):
+        page = make_page(
+            images=[ImageData(src="a.png", alt=None, hidden_from_at=True)],
+            buttons=[ButtonData(text="", accessible_name="", hidden_from_at=True)],
+            h1_tags=["Welcome", "Slide"],
+            hidden_h1_tags=["Slide"],
+        )
+        result = await agent.analyze("https://example.com", {"page_data": page})
+        assert result.score == 100.0
+        assert result.raw_data["hidden_elements_skipped"] == 3
+        assert "3 elements hidden from assistive technology" in result.summary
+        assert "were not checked" in result.summary
+
+    async def test_summary_uses_singular_for_one_skipped_element(self, agent):
+        page = make_page(images=[ImageData(src="a.png", alt="", hidden_from_at=True)])
+        result = await agent.analyze("https://example.com", {"page_data": page})
+        assert "1 element hidden from assistive technology" in result.summary
+        assert "was not checked" in result.summary
+
+    async def test_summary_says_nothing_when_nothing_was_hidden(self, agent):
+        result = await agent.analyze("https://example.com", {"page_data": make_page()})
+        assert "hidden" not in result.summary
+
+
+class TestFormFieldEvidence:
+    def test_unlabelled_field_finding_carries_its_selector(self, agent):
+        field = InputData(
+            type="text",
+            name="q",
+            has_label=False,
+            selector="#search > input",
+            section="Header",
+            dom_excerpt='<input type="text" name="q">',
+        )
+        [finding] = agent.run_checks(make_page(inputs=[field])).findings
+        assert finding.selector == "#search > input"
+        assert finding.section == "Header"
+        assert finding.dom_excerpt == '<input type="text" name="q">'

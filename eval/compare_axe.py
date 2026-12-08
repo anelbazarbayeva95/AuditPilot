@@ -64,8 +64,8 @@ AXE_RULES = sorted({rule for rules in RULE_MAP.values() for rule in rules})
 
 SELF_TEST_EXPECTED = {
     # rule: (AuditPilot count, axe count). See the comments in the fixture.
-    "missing_alt_text": (3, 1),
-    "empty_button": (3, 3),
+    "missing_alt_text": (4, 3),
+    "empty_button": (4, 4),
     "missing_label": (3, 2),
     "missing_page_title": (1, 1),
 }
@@ -82,6 +82,8 @@ class SiteResult:
     axe: Optional[dict[str, int]] = None
     axe_incomplete: Optional[dict[str, int]] = None
     auditpilot_unmapped: Optional[dict[str, int]] = None
+    # Elements AuditPilot skipped as hidden from assistive technology.
+    auditpilot_hidden_skipped: Optional[int] = None
     # Per rule, the elements each tool flagged, so disagreements can be
     # explained and not just counted.
     auditpilot_elements: Optional[dict[str, list[dict]]] = None
@@ -163,7 +165,12 @@ async def audit_one(browser, url: str, axe_source: str, timeout_ms: int) -> Site
                 ap_counts[rec.rule_id] += 1
                 hidden = await page.evaluate(_HIDDEN_FROM_AT_JS, rec.selector) if rec.selector else None
                 ap_elements[rec.rule_id].append(
-                    {"selector": rec.selector, "context": rec.context, "hidden_from_at": hidden}
+                    {
+                        "selector": rec.selector,
+                        "context": rec.context,
+                        "dom_excerpt": rec.evidence.dom_excerpt if rec.evidence else None,
+                        "hidden_from_at": hidden,
+                    }
                 )
             elif rec.rule_id in unmapped:
                 unmapped[rec.rule_id] += 1
@@ -177,6 +184,7 @@ async def audit_one(browser, url: str, axe_source: str, timeout_ms: int) -> Site
             axe=_count_axe(axe["violations"]),
             axe_incomplete=_count_axe(axe["incomplete"]),
             auditpilot_unmapped=unmapped,
+            auditpilot_hidden_skipped=result.raw_data.get("hidden_elements_skipped"),
             auditpilot_elements=ap_elements,
             axe_elements=_axe_nodes(axe["violations"]),
         )
@@ -271,6 +279,7 @@ def summarize(results: list[SiteResult]) -> dict:
         "rules": rules,
         "unmapped_auditpilot_sites_flagged": unmapped,
         "auditpilot_elements_on_sites_where_it_flagged_more": excess,
+        "auditpilot_hidden_elements_skipped": sum(r.auditpilot_hidden_skipped or 0 for r in ok),
     }
 
 
@@ -308,9 +317,16 @@ def self_test(timeout_ms: int, chromium: Optional[str]) -> int:
         mark = "ok  " if got == (want_ap, want_axe) else "FAIL"
         failures += got != (want_ap, want_axe)
         print(f"{mark} {rule}: AuditPilot={got[0]} axe={got[1]} (expected {want_ap}/{want_axe})")
-    hidden = [e["context"].rsplit("/", 1)[-1] for e in res.auditpilot_elements["missing_alt_text"] if e["hidden_from_at"]]
-    print(f"{'ok  ' if hidden == ['e.png'] else 'FAIL'} hidden_from_at: {hidden} (expected ['e.png'])")
-    failures += hidden != ["e.png"]
+    # The fixture hides one image, two buttons, one form field and one <h1>.
+    # None of them may be flagged, and all five must be counted as skipped.
+    flagged_hidden = [
+        e["context"] for rule in RULE_MAP for e in res.auditpilot_elements[rule] if e["hidden_from_at"]
+    ]
+    print(f"{'ok  ' if not flagged_hidden else 'FAIL'} hidden elements flagged: {flagged_hidden} (expected none)")
+    failures += bool(flagged_hidden)
+    skipped = res.auditpilot_hidden_skipped
+    print(f"{'ok  ' if skipped == 5 else 'FAIL'} hidden elements skipped: {skipped} (expected 5)")
+    failures += skipped != 5
     h1 = res.auditpilot_unmapped["multiple_h1"]
     print(f"{'ok  ' if h1 == 1 else 'FAIL'} multiple_h1: AuditPilot={h1} (expected 1)")
     failures += h1 != 1
@@ -362,11 +378,15 @@ def main() -> int:
         f"`multiple_h1` (no axe-core equivalent): flagged on "
         f"{summary['unmapped_auditpilot_sites_flagged']['multiple_h1']} of {summary['sites_loaded']} sites.",
         "",
+        f"AuditPilot skipped {summary['auditpilot_hidden_elements_skipped']} elements hidden from "
+        "assistive technology across the loaded sites (not checked, and stated in each report's "
+        "summary).",
+        "",
         "## Where AuditPilot flagged more elements than axe",
         "",
         "Elements AuditPilot flagged on those sites, by whether the element was exposed to assistive "
         "technology (rendered and not under `aria-hidden=\"true\"`). axe-core skips hidden elements. "
-        "\"Unknown\" means the finding carries no selector to check (form-label findings don't).",
+        "\"Unknown\" means the finding carries no selector to check.",
         "",
         "| AuditPilot check | Hidden | Exposed | Unknown |",
         "|---|---|---|---|",

@@ -5,7 +5,8 @@ import { FindingCard } from "@/components/audit/FindingCard"
 import { FindingDrawer } from "@/components/audit/FindingDrawer"
 import { UnavailablePanel } from "@/components/audit/UnavailablePanel"
 import { Card, CardContent } from "@/components/ui/card"
-import { compactSeverityLabel, describeUnavailable, groupFindingsByTitle } from "@/lib/issueText"
+import { compactSeverityLabel, describeUnavailable, findingGroupAnchorId, groupFindingsByTitle } from "@/lib/issueText"
+import type { PageCapture } from "@/lib/capture"
 import { cn } from "@/lib/utils"
 import type { AuditCategory, CategoryResult, Severity } from "@/types/audit"
 
@@ -16,13 +17,6 @@ type SeverityFilter = "all" | Severity
 // out here rather than guessed at.
 const FILTER_SEVERITIES: Severity[] = ["critical", "high", "medium", "low"]
 
-/** Turns a finding-group title into a stable DOM id the right-rail "in this
- * section" nav can scroll to — namespaced per category so e.g. Accessibility
- * and SEO groups never collide. */
-export function findingGroupAnchorId(categoryId: string, title: string): string {
-  return `${categoryId}-group-${title.toLowerCase().replace(/\s+/g, "-")}`
-}
-
 /**
  * Findings list following the Report list -> Open finding -> Review evidence
  * -> Apply remediation pattern: findings are grouped by check so e.g. 8 empty
@@ -31,8 +25,8 @@ export function findingGroupAnchorId(categoryId: string, title: string): string 
  * summary sentence, and evidence/remediation only appear once a finding is
  * opened in the right-side drawer. Shared by Accessibility and SEO, the two
  * categories whose rule checks can legitimately fire more than once per page
- * (Performance's findings are each a distinct metric already, so it stays on
- * the plain CategoryCard).
+ * (Performance's findings are each a distinct metric already, so it has its
+ * own PerformanceSection.)
  */
 export function GroupedFindingsSection({
   id,
@@ -40,12 +34,14 @@ export function GroupedFindingsSection({
   icon,
   result,
   pageUrl,
+  capture,
 }: {
   id: string
   title: string
   icon: ReactNode
   result: CategoryResult
   pageUrl: string
+  capture?: PageCapture | null
 }) {
   const unavailable = result.score === null
   const [filter, setFilter] = useState<SeverityFilter>("all")
@@ -151,6 +147,7 @@ export function GroupedFindingsSection({
           pageUrl={pageUrl}
           reviewed={reviewedTitles.has(openGroup.title)}
           categoryLabel={title}
+          capture={capture}
           onToggleReviewed={() => toggleReviewed(openGroup.title)}
           onClose={() => setOpenTitle(null)}
         />

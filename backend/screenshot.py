@@ -1,5 +1,5 @@
 """
-Screenshot capture (Milestone 11) via Playwright.
+Screenshot capture via Playwright.
 
 Captures two PNGs from a single page load: the full page (for layout/visual
 hierarchy/contrast analysis) and just the viewport — "above the fold",
@@ -12,14 +12,16 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from playwright.async_api import async_playwright
 
 from browser_defaults import DESKTOP_LOCALE, DESKTOP_USER_AGENT, DESKTOP_VIEWPORT
-from models.schemas import ScreenshotQuality
+from models.schemas import ElementBox, ScreenshotQuality
+from scraper import _BUTTON_SELECTOR, _ELEMENT_HELPERS_SCRIPT, _INPUT_SELECTOR
+from url_safety import guard_browser_context
 from render_quality import analyze_render_quality
 
 DEFAULT_TIMEOUT_MS = 30_000
@@ -31,6 +33,33 @@ VIEWPORT_HEIGHT = DESKTOP_VIEWPORT["height"]
 # routinely wins the race against the page's own hero content.
 SETTLE_MS = 1_200
 NETWORK_IDLE_MS = 8_000
+
+# Elements a finding can point at — the same sets scraper.py extracts and
+# computes selectors for. A cap keeps a link-heavy page from bloating the job.
+_BOXED_ELEMENTS = f"img, h1, a[href], {_BUTTON_SELECTOR}, {_INPUT_SELECTOR}"
+MAX_ELEMENT_BOXES = 400
+
+_ELEMENT_BOXES_SCRIPT = """
+([selectorList, limit]) => {
+    const W = window.innerWidth, H = window.innerHeight;
+    const out = [];
+    for (const el of document.querySelectorAll(selectorList)) {
+        if (out.length >= limit) break;
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) continue;
+        if (r.bottom <= 0 || r.top >= H || r.right <= 0 || r.left >= W) continue;
+        const style = getComputedStyle(el);
+        if (style.visibility === 'hidden' || Number(style.opacity) === 0) continue;
+        const left = Math.max(0, r.left), top = Math.max(0, r.top);
+        const right = Math.min(W, r.right), bottom = Math.min(H, r.bottom);
+        out.push({
+            selector: window.__auditpilot__.computeSelector(el),
+            left: left / W, top: top / H, width: (right - left) / W, height: (bottom - top) / H,
+        });
+    }
+    return out;
+}
+"""
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +81,9 @@ class PageScreenshots:
     full_page_png: bytes
     viewport_png: bytes
     quality: ScreenshotQuality | None = None
+    # Positions of candidate elements visible in the viewport capture; the
+    # report keeps only those a finding refers to. See measure_element_boxes().
+    element_boxes: list[ElementBox] = field(default_factory=list)
 
 
 async def capture_screenshots(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> PageScreenshots:
@@ -86,6 +118,9 @@ async def capture_screenshots(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) ->
                 locale=DESKTOP_LOCALE,
                 viewport={"width": VIEWPORT_WIDTH, "height": VIEWPORT_HEIGHT},
             )
+            # Every request this browser makes (redirects, sub-resources) is
+            # checked against the same public-address rule as the audit URL.
+            await guard_browser_context(context)
             page = await context.new_page()
             page.set_default_timeout(timeout_ms)
 
@@ -94,6 +129,11 @@ async def capture_screenshots(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) ->
             except PlaywrightTimeoutError as exc:
                 raise ScreenshotError(f"Timed out loading '{url}' after {timeout_ms}ms") from exc
             except PlaywrightError as exc:
+                if "ERR_BLOCKED_BY_CLIENT" in str(exc):
+                    raise ScreenshotError(
+                        "The page redirected to a private or internal network address, "
+                        "so it can't be audited"
+                    ) from exc
                 raise ScreenshotError(f"Failed to load '{url}': {exc}") from exc
 
             if response is not None and response.status >= 400:
@@ -126,13 +166,16 @@ async def capture_screenshots(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) ->
                 except PlaywrightError as exc:
                     logger.warning("screenshot.retry_failed url=%s error=%s", url, exc)
 
+            element_boxes = await measure_element_boxes(page)
+
             duration = time.perf_counter() - started
             logger.info(
                 "screenshot.done url=%s duration=%.2fs viewport_bytes=%d full_page_bytes=%d quality=%s",
                 url, duration, len(viewport_png), len(full_page_png), quality.status,
             )
             return PageScreenshots(
-                full_page_png=full_page_png, viewport_png=viewport_png, quality=quality
+                full_page_png=full_page_png, viewport_png=viewport_png, quality=quality,
+                element_boxes=element_boxes,
             )
     except ScreenshotError as exc:
         logger.warning(
@@ -147,6 +190,31 @@ async def capture_screenshots(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) ->
     finally:
         if browser is not None:
             await browser.close()
+
+
+async def measure_element_boxes(page) -> list[ElementBox]:
+    """Where each candidate element sits in the viewport, as just captured.
+
+    Selectors come from the scraper's own computeSelector(), run on this page
+    load, so a box matches a finding's `selector` exactly or not at all — there
+    is no fuzzy placement. The page is at the top after _settle_page(), the
+    state the viewport capture shows. Best-effort: a page whose CSP or scripts
+    block this simply gets no boxes.
+    """
+    try:
+        await page.evaluate("window.scrollTo(0, 0)")
+        await page.evaluate(_ELEMENT_HELPERS_SCRIPT)
+        raw = await page.evaluate(_ELEMENT_BOXES_SCRIPT, [_BOXED_ELEMENTS, MAX_ELEMENT_BOXES])
+    except Exception as exc:  # noqa: BLE001 - annotation is optional evidence
+        logger.debug("screenshot.element_boxes_skipped error=%s", exc)
+        return []
+    boxes = []
+    for item in raw or []:
+        try:
+            boxes.append(ElementBox(**item))
+        except Exception:  # noqa: BLE001 - a degenerate rect isn't worth failing over
+            continue
+    return boxes
 
 
 async def _settle_page(page, settle_ms: int = SETTLE_MS) -> None:

@@ -1,8 +1,9 @@
 import { Info } from "lucide-react"
 
-import { IssueItem } from "@/components/audit/IssueItem"
+import { ActionCard } from "@/components/audit/ActionCard"
+import { ImpactEffortGrid } from "@/components/audit/ImpactEffortGrid"
 import { Card, CardContent } from "@/components/ui/card"
-import { actionsOf, categoryLabel } from "@/lib/summary"
+import { actionsOf } from "@/lib/summary"
 import type { StructuredAuditReport } from "@/types/audit"
 
 /**
@@ -15,19 +16,13 @@ import type { StructuredAuditReport } from "@/types/audit"
  * tasks. "Improve the Lighthouse score" tells nobody what to change; the
  * render-blocking file it names does.
  */
-export function PrioritizedRecommendations({
-  report,
-  pageUrl,
-}: {
-  report: StructuredAuditReport
-  pageUrl?: string | null
-}) {
+export function PrioritizedRecommendations({ report }: { report: StructuredAuditReport }) {
   const actions = actionsOf(report)
   const kpiNotes = report.kpi_notes ?? []
 
   return (
     <Card className="rounded-[22px] p-10 shadow-none">
-      <div className="font-display text-[28px] font-bold tracking-tight">Prioritized Action List</div>
+      <h2 className="font-display text-[28px] font-bold tracking-tight">Action list</h2>
       <p className="mt-2 max-w-[68ch] text-sm leading-relaxed text-muted-foreground">
         Each entry is one unit of work, ranked by when it should be scheduled. Where a single fix
         resolves findings in more than one category, it appears once and names them all.
@@ -37,27 +32,14 @@ export function PrioritizedRecommendations({
         {actions.length === 0 ? (
           <p className="text-sm text-muted-foreground">No action items — everything looks good.</p>
         ) : (
-          <ol className="flex flex-col gap-3.5">
-            {actions.map((action, index) => (
-              <IssueItem
-                key={action.key}
-                id={`action-${index + 1}`}
-                ordinal={index + 1}
-                title={action.title}
-                description={action.description}
-                severity={action.severity}
-                categoryLabels={action.categories.map(categoryLabel)}
-                pageUrl={pageUrl}
-                findingsResolved={action.findings_resolved}
-                standard={action.primary_standard}
-                estimatedSaving={action.estimated_saving}
-                timing={action.timing}
-                effort={action.effort}
-                owner={action.owner}
-                authored
-              />
-            ))}
-          </ol>
+          <>
+            <ImpactEffortGrid actions={actions} />
+            <ol className="mt-6 flex flex-col gap-3">
+              {actions.map((action, index) => (
+                <ActionCard key={action.key} action={action} ordinal={index + 1} />
+              ))}
+            </ol>
+          </>
         )}
 
         {kpiNotes.length > 0 && (

@@ -9,7 +9,10 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    PORT=8000
+    PORT=8000 \
+    # Browsers in a shared path rather than root's home, so the unprivileged
+    # user below can launch them (scraping, screenshots, Lighthouse, the PDF).
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 WORKDIR /app
 
@@ -24,14 +27,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl gnupg liba
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
-    && playwright install --with-deps chromium
+    && playwright install --with-deps chromium \
+    && chmod -R a+rX /ms-playwright
 
 # Installed globally so lighthouse_runner.py's `npx --yes lighthouse` resolves
 # it locally instead of fetching the package over the network on every cold
 # start (npx only skips the fetch when the package is already resolvable).
 RUN npm install -g lighthouse
 
-COPY . .
+# The app renders arbitrary third-party pages in a browser, so it shouldn't do
+# that as root: a renderer escape would land as an unprivileged user.
+RUN useradd --create-home --uid 10001 auditpilot
+COPY --chown=auditpilot:auditpilot . .
+USER auditpilot
 
 EXPOSE 8000
 

@@ -21,7 +21,6 @@ from .schemas import (
     PerformanceFinding,
     PerformanceMetrics,
     PerformanceResult,
-    PdfReportRequest,
     Recommendation,
     ReportJob,
     ReportSummary,
@@ -60,7 +59,7 @@ __all__ = [
     "PerformanceFinding",
     "PerformanceMetrics",
     "PerformanceResult",
-    "PdfReportRequest",
+    
     "Recommendation",
     "ReportJob",
     "ReportSummary",

@@ -1,11 +1,10 @@
 """
-Website scraper (Milestone 1).
+Website scraper.
 
 Uses Playwright (headless Chromium) to render a target URL and extract
 structured page data: title, meta description, headings, images, buttons,
-and links. This module is intentionally standalone (no Gemini, no agents)
-so it can be exercised directly via POST /audit and later reused by the
-orchestrator as shared context for the analysis agents.
+and links. This module is intentionally standalone (no Gemini, no agents): it
+renders the page once, and every analysis agent reads the result.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ from playwright.async_api import async_playwright
 
 from browser_defaults import DESKTOP_LOCALE, DESKTOP_USER_AGENT, DESKTOP_VIEWPORT
 from models.schemas import ButtonData, ImageData, InputData, LinkData, ScrapedPageData
-from url_safety import UnsafeURLError, ensure_public_url
+from url_safety import UnsafeURLError, ensure_public_url, guard_browser_context
 
 DEFAULT_TIMEOUT_MS = 30_000
 
@@ -74,6 +73,33 @@ _ELEMENT_HELPERS_SCRIPT = """
             const html = (el.outerHTML || '').replace(/\\s+/g, ' ').trim();
             return html.length > limit ? html.slice(0, limit - 1) + '\\u2026' : html;
         },
+        // The part of name-from-content that innerText misses: a button whose
+        // only content is an icon is named by that icon's aria-label, alt, or
+        // SVG <title> (usa.gov's search button is <button><img alt="Search">).
+        // Icons hidden from assistive technology (aria-hidden="true", the
+        // usual way to mark a decorative icon) contribute nothing, as in the
+        // browser. Nested sources are counted once, from the outermost.
+        nameFromIcons(el) {
+            const parts = [];
+            const used = [];
+            for (const node of el.querySelectorAll('[aria-label], img[alt], svg, [role="img"]')) {
+                if (used.some((u) => u.contains(node))) continue;
+                if (window.__auditpilot__.hiddenFromAT(node)) continue;
+                let text = (node.getAttribute('aria-label') || '').trim();
+                if (!text && node.tagName.toLowerCase() === 'img') {
+                    text = (node.getAttribute('alt') || '').trim();
+                }
+                if (!text && node.tagName.toLowerCase() === 'svg') {
+                    const title = node.querySelector('title');
+                    text = title ? (title.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+                }
+                if (text) {
+                    parts.push(text);
+                    used.push(node);
+                }
+            }
+            return parts.join(' ').trim();
+        },
         // Accessible name in the real precedence order the browser uses:
         // aria-labelledby > aria-label > content > value > title. The old
         // check only looked at content/value/aria-label, so a button named
@@ -99,11 +125,34 @@ _ELEMENT_HELPERS_SCRIPT = """
             if (ariaLabel) return {name: ariaLabel, source: 'aria-label'};
             const content = window.__auditpilot__.visibleText(el);
             if (content) return {name: content, source: 'content'};
+            const iconName = window.__auditpilot__.nameFromIcons(el);
+            if (iconName) return {name: iconName, source: 'content'};
             const value = (el.value || '').trim();
             if (value) return {name: value, source: 'value'};
             const title = (el.getAttribute('title') || '').trim();
             if (title) return {name: title, source: 'title'};
             return {name: '', source: 'none'};
+        },
+        // Hidden from assistive technology, using the same notion of hidden
+        // as axe-core: not rendered (display:none on it or an ancestor, a
+        // closed <details>, content-visibility:hidden), visibility:hidden,
+        // or inside aria-hidden="true" / inert. A screen reader never meets
+        // such an element, so the accessibility checks skip it. Off-screen
+        // "visually hidden" text and opacity:0 are NOT hidden: screen
+        // readers still read both.
+        hiddenFromAT(el) {
+            if (el.closest('[aria-hidden="true"], [inert]')) return true;
+            if (typeof el.checkVisibility === 'function') {
+                return !el.checkVisibility({
+                    contentVisibilityAuto: false,
+                    visibilityProperty: true,
+                    checkVisibilityCSS: true,
+                });
+            }
+            for (let node = el; node; node = node.parentElement) {
+                if (getComputedStyle(node).display === 'none') return true;
+            }
+            return getComputedStyle(el).visibility === 'hidden';
         },
         computeSection(el) {
             const landmark = el.closest(
@@ -164,6 +213,9 @@ async def scrape_website(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> Scra
                 locale=DESKTOP_LOCALE,
                 viewport=DESKTOP_VIEWPORT,
             )
+            # Every request this browser makes (redirects, sub-resources) is
+            # checked against the same public-address rule as the audit URL.
+            await guard_browser_context(context)
             page = await context.new_page()
             page.set_default_timeout(timeout_ms)
 
@@ -172,6 +224,11 @@ async def scrape_website(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> Scra
             except PlaywrightTimeoutError as exc:
                 raise ScraperError(f"Timed out loading '{url}' after {timeout_ms}ms") from exc
             except PlaywrightError as exc:
+                if "ERR_BLOCKED_BY_CLIENT" in str(exc):
+                    raise ScraperError(
+                        "The page redirected to a private or internal network address, "
+                        "so it can't be audited"
+                    ) from exc
                 raise ScraperError(f"Failed to load '{url}': {exc}") from exc
 
             if response is not None and response.status >= 400:
@@ -212,9 +269,15 @@ async def _extract_page_data(
     if meta_el is not None:
         meta_description = await meta_el.get_attribute("content")
 
-    h1_tags = await page.eval_on_selector_all(
-        "h1", "els => els.map(e => window.__auditpilot__.visibleText(e)).filter(Boolean)"
+    raw_h1s = await page.eval_on_selector_all(
+        "h1",
+        """els => els.map(e => ({
+            text: window.__auditpilot__.visibleText(e),
+            hidden: window.__auditpilot__.hiddenFromAT(e),
+        })).filter(h => h.text)""",
     )
+    h1_tags = [h["text"] for h in raw_h1s]
+    hidden_h1_tags = [h["text"] for h in raw_h1s if h["hidden"]]
     h2_tags = await page.eval_on_selector_all(
         "h2", "els => els.map(e => window.__auditpilot__.visibleText(e)).filter(Boolean)"
     )
@@ -233,6 +296,7 @@ async def _extract_page_data(
             selector: window.__auditpilot__.computeSelector(e),
             section: window.__auditpilot__.computeSection(e),
             dom_excerpt: window.__auditpilot__.domExcerpt(e),
+            hidden_from_at: window.__auditpilot__.hiddenFromAT(e),
         }))""",
     )
     images = [
@@ -244,6 +308,7 @@ async def _extract_page_data(
             selector=img["selector"],
             section=img["section"],
             dom_excerpt=img.get("dom_excerpt"),
+            hidden_from_at=img.get("hidden_from_at"),
         )
         for img in raw_images
         if img["src"]
@@ -269,6 +334,7 @@ async def _extract_page_data(
                 selector: window.__auditpilot__.computeSelector(e),
                 section: window.__auditpilot__.computeSection(e),
                 dom_excerpt: window.__auditpilot__.domExcerpt(e),
+                hidden_from_at: window.__auditpilot__.hiddenFromAT(e),
             };
         })""",
     )
@@ -283,6 +349,7 @@ async def _extract_page_data(
             accessible_name=b.get("accessible_name"),
             name_source=b.get("name_source"),
             dom_excerpt=b.get("dom_excerpt"),
+            hidden_from_at=b.get("hidden_from_at"),
         )
         for b in raw_buttons
     ]
@@ -314,11 +381,33 @@ async def _extract_page_data(
             if (!hasLabel && ariaLabel) hasLabel = true;
             const ariaLabelledby = (e.getAttribute('aria-labelledby') || '').trim();
             if (!hasLabel && ariaLabelledby) hasLabel = true;
-            return {type, id, name: e.getAttribute('name'), has_label: hasLabel};
+            return {
+                type,
+                id,
+                name: e.getAttribute('name'),
+                has_label: hasLabel,
+                placeholder: (e.getAttribute('placeholder') || '').trim() || null,
+                title: (e.getAttribute('title') || '').trim() || null,
+                selector: window.__auditpilot__.computeSelector(e),
+                section: window.__auditpilot__.computeSection(e),
+                dom_excerpt: window.__auditpilot__.domExcerpt(e),
+                hidden_from_at: window.__auditpilot__.hiddenFromAT(e),
+            };
         })""",
     )
     inputs = [
-        InputData(type=inp["type"], id=inp["id"], name=inp["name"], has_label=inp["has_label"])
+        InputData(
+            type=inp["type"],
+            id=inp["id"],
+            name=inp["name"],
+            has_label=inp["has_label"],
+            placeholder=inp.get("placeholder"),
+            title=inp.get("title"),
+            selector=inp.get("selector"),
+            section=inp.get("section"),
+            dom_excerpt=inp.get("dom_excerpt"),
+            hidden_from_at=inp.get("hidden_from_at"),
+        )
         for inp in raw_inputs
     ]
 
@@ -333,6 +422,15 @@ async def _extract_page_data(
     )
     open_graph = {tag["property"]: tag["content"] for tag in raw_og_tags if tag["property"]}
 
+    # The copy a visitor can read, for the Copy agent. innerText skips
+    # display:none content, so closed menus and inactive slides stay out.
+    body_text = await page.evaluate(
+        """() => {
+            const root = document.querySelector('main') || document.body;
+            return root ? root.innerText.replace(/\\s+/g, ' ').trim().slice(0, 8000) : '';
+        }"""
+    )
+
     return ScrapedPageData(
         url=url,
         final_url=final_url,
@@ -340,10 +438,12 @@ async def _extract_page_data(
         title=title or None,
         meta_description=meta_description or None,
         h1_tags=h1_tags,
+        hidden_h1_tags=hidden_h1_tags,
         h2_tags=h2_tags,
         images=images,
         buttons=buttons,
         links=links,
         inputs=inputs,
         open_graph=open_graph,
+        body_text=body_text or None,
     )

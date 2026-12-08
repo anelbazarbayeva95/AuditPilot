@@ -1,12 +1,15 @@
 """
 AuditPilot FastAPI application entrypoint.
 
-Exposes the health endpoint and (future) audit endpoints. No business logic
-lives here — routes delegate to the orchestrator.
+Four routes: GET /health, POST /report/jobs (start an audit), GET
+/report/jobs/{id} (poll it), and POST /report/pdf/full (render a finished,
+server-signed report as a PDF). No audit logic lives here: routes delegate to
+JobManager (jobs.py) and pdf_report.py.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import shutil
@@ -66,26 +69,25 @@ elif _key_after_dotenv and _key_after_dotenv != _key_before_dotenv:
 elif not _key_after_dotenv:
     _logger.info("startup.gemini_key_source=none (not found in process environment or dotenv file)")
 
-from fastapi import FastAPI, HTTPException, status
+import time
+from collections import defaultdict, deque
+
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 
 from gemini_client import DEFAULT_MODEL_NAME
 from models.schemas import (
-    AuditResult,
     HealthResponse,
-    PdfReportRequest,
     ReportJob,
-    ScrapedPageData,
     ScrapeRequest,
-    StructuredAuditReport,
     StructuredPdfReportRequest,
 )
-from jobs import JobManager
-from orchestrator import AuditOrchestrator
-from pdf_report import build_pdf_report, build_pdf_report_from_structured
-from report import ReportBuilder
-from scraper import ScraperError, scrape_website
+from jobs import JobManager, JobQueueFull
+from pdf_report import build_pdf_report_from_structured
+from report_signing import verify_report
+
+_pdf_slots = asyncio.Semaphore(int(os.getenv("MAX_CONCURRENT_PDFS", "2")))
 
 
 def _log_gemini_config() -> None:
@@ -128,28 +130,51 @@ def _log_lighthouse_config() -> None:
 _log_gemini_config()
 _log_lighthouse_config()
 
-# Constructed once at import time — cheap to build (agents don't touch the
-# network or require GEMINI_API_KEY until a request actually needs Gemini).
+# Constructed once at import time. GeminiClient reads GEMINI_API_KEY when it's
+# constructed, so a changed key needs a process restart to take effect.
 #
-# IMPORTANT: GeminiClient.__init__ reads os.environ.get("GEMINI_API_KEY")
-# exactly once, at construction time (see gemini_client.py) — not lazily per
-# request. These singletons are constructed once, right here, at process
-# import time. So if GEMINI_API_KEY is added/changed in the environment or
-# .env file *after* this process has already started, nothing here re-reads
-# it — the already-constructed CopyAgent/VisualAgent instances keep whatever
-# value (or lack thereof) was captured at this moment. A full process
-# restart (not just an in-place .env edit, and not a hot code reload unless
-# your dev server's reload mechanism also respawns the whole worker process)
-# is required to pick up a changed key.
-_orchestrator = AuditOrchestrator()
-_report_builder = ReportBuilder()
-# MAX_CONCURRENT_AUDITS caps simultaneous audits (unset or 0: no cap). The
-# Cloud Run deployment sets it, since it runs exactly one instance.
-_job_manager = JobManager(max_concurrent=int(os.environ.get("MAX_CONCURRENT_AUDITS") or 0) or None)
+# MAX_CONCURRENT_AUDITS caps simultaneous audits (unset or 0: no cap); the
+# Cloud Run deployment sets it to 1, since it runs exactly one instance.
+# MAX_PENDING_AUDITS caps how many more may wait behind those.
+_job_manager = JobManager(
+    max_concurrent=int(os.environ.get("MAX_CONCURRENT_AUDITS") or 0) or None,
+    max_pending=int(os.environ.get("MAX_PENDING_AUDITS") or 10),
+)
+
+# Per-client limit on starting audits: each one runs three Chromium processes
+# and spends Gemini quota. Keyed by the first X-Forwarded-For address, which
+# is the client on Cloud Run (its front end sets the header), else the peer.
+_AUDITS_PER_WINDOW = int(os.environ.get("AUDITS_PER_IP_PER_HOUR") or 10)
+_RATE_WINDOW_SECONDS = 3600
+_recent_audits: dict[str, deque[float]] = defaultdict(deque)
+
+# A finished report with full-page screenshots runs to a few MB; anything far
+# past that isn't a report this server produced.
+_MAX_BODY_BYTES = int(os.environ.get("MAX_REQUEST_BYTES") or 30 * 1024 * 1024)
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _allow_audit(ip: str) -> bool:
+    now = time.monotonic()
+    window = _recent_audits[ip]
+    while window and now - window[0] > _RATE_WINDOW_SECONDS:
+        window.popleft()
+    if len(window) >= _AUDITS_PER_WINDOW:
+        return False
+    window.append(now)
+    return True
+
 
 app = FastAPI(
     title="AuditPilot API",
-    description="Agentic AI website auditing platform: accessibility, performance, SEO, and messaging analysis.",
+    description="Website audits where every score traces back to a measurement: accessibility, "
+    "SEO, performance, copy and visual design.",
     version="0.1.0",
 )
 
@@ -174,144 +199,40 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def _limit_body_size(request: Request, call_next):
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > _MAX_BODY_BYTES:
+        return JSONResponse(status_code=413, content={"detail": "Request body too large"})
+    return await call_next(request)
+
+
 @app.get("/health", response_model=HealthResponse, tags=["system"])
 async def health() -> HealthResponse:
     """Simple liveness check."""
     return HealthResponse()
 
 
-@app.post("/audit", response_model=ScrapedPageData, tags=["audit"])
-async def audit(request: ScrapeRequest) -> ScrapedPageData:
-    """Scrape a URL and return structured page data.
-
-    Milestone 1: scraping only (title, meta description, headings, images,
-    buttons, links). Accessibility/performance/SEO/copy analysis on top of
-    this data lands in later milestones via the orchestrator + agents.
-    """
-    try:
-        return await scrape_website(str(request.url))
-    except ScraperError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001 - guard against unexpected failures
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Unexpected error auditing '{request.url}': {exc}",
-        ) from exc
-
-
-@app.post("/audit/full", response_model=AuditResult, tags=["audit"])
-async def audit_full(request: ScrapeRequest) -> AuditResult:
-    """Run a full multi-agent audit: scrape the URL, then run Accessibility,
-    SEO, and Copy agents in parallel (Milestone 5) and return the aggregated
-    result: {overall_score, accessibility, seo, copy}.
-
-    A single agent failing (e.g. Gemini unreachable) does not fail the whole
-    request — that category comes back with score: null and an error
-    summary. Only a scrape failure (nothing to analyze) surfaces as an
-    HTTP error here.
-
-    PerformanceAgent/Lighthouse are not yet included (still a stub).
-    """
-    try:
-        return await _orchestrator.run(str(request.url))
-    except ScraperError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001 - guard against unexpected failures
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Unexpected error auditing '{request.url}': {exc}",
-        ) from exc
-
-
-@app.post("/report/pdf", tags=["audit"])
-async def report_pdf(request: PdfReportRequest) -> Response:
-    """Render a previously-computed AuditResult (Milestone 8) as a downloadable PDF.
-
-    Takes the result of POST /audit/full (plus optional PerformanceAgent and
-    VisualAgent results, since neither is wired into AuditResult yet) rather
-    than re-running the audit. Sections: Executive Summary, Accessibility,
-    SEO, Copy, Performance, Visual (Milestone 11, with an embedded
-    above-the-fold screenshot if provided), and a consolidated
-    Recommendations list.
-    """
-    try:
-        pdf_bytes = build_pdf_report(
-            str(request.url),
-            request.result,
-            request.performance,
-            request.visual,
-            request.screenshot_viewport_base64,
-        )
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to generate PDF: {exc}",
-        ) from exc
-
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={"Content-Disposition": 'attachment; filename="auditpilot-report.pdf"'},
-    )
-
-
-@app.post("/report/pdf/full", tags=["audit"])
-async def report_pdf_full(request: StructuredPdfReportRequest) -> Response:
-    """Render a completed job's StructuredAuditReport (all five agents + screenshots
-    already combined, as returned by GET /report/jobs/{id}) as a downloadable PDF.
-
-    This is the export path the Results page's "Download PDF" button actually
-    calls — unlike /report/pdf (legacy, pre-job-based-flow shape), it takes
-    exactly what the frontend already has in memory for a finished audit, no
-    reshaping into the older AuditResult format required.
-    """
-    try:
-        pdf_bytes = build_pdf_report_from_structured(str(request.url), request.report)
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to generate PDF: {exc}",
-        ) from exc
-
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={"Content-Disposition": 'attachment; filename="auditpilot-report.pdf"'},
-    )
-
-
-@app.post("/report", response_model=StructuredAuditReport, tags=["audit"])
-async def report(request: ScrapeRequest) -> StructuredAuditReport:
-    """Run all four agents (Accessibility, SEO, Copy, Performance) in parallel
-    and return one combined report (Milestone 9):
-
-        {summary, accessibility, seo, performance, copy, recommendations}
-
-    `summary` carries the overall score, per-category scores, and issue
-    counts by severity. `recommendations` is every agent's findings merged
-    and sorted by severity — the prioritized issue/action-item list.
-    """
-    try:
-        return await _report_builder.build(str(request.url))
-    except ScraperError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001 - guard against unexpected failures
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Unexpected error building report for '{request.url}': {exc}",
-        ) from exc
-
-
 @app.post("/report/jobs", status_code=status.HTTP_202_ACCEPTED, tags=["audit"])
-async def create_report_job(request: ScrapeRequest) -> dict:
-    """Start a background /report run (Milestone 10) and return its job id immediately.
+async def create_report_job(request: ScrapeRequest, http_request: Request) -> dict:
+    """Start an audit in the background and return its job id immediately.
 
-    Poll GET /report/jobs/{job_id} for progress; the Audit Progress page uses
-    this instead of the blocking POST /report so it can show real per-agent
-    completion (scrape -> accessibility/seo/copy/performance) rather than a
-    simulated countdown.
+    Poll GET /report/jobs/{job_id} for per-agent progress and the result.
+    429 when this client has started too many audits in the last hour; 503
+    when too many audits are already queued.
     """
-    job_id = _job_manager.create_job(str(request.url))
+    if not _allow_audit(_client_ip(http_request)):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Limit of {_AUDITS_PER_WINDOW} audits per hour reached. Try again later.",
+        )
+    try:
+        job_id = _job_manager.create_job(str(request.url))
+    except JobQueueFull:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="AuditPilot is busy with other audits. Try again in a few minutes.",
+        ) from None
     return {"job_id": job_id, "status": "pending"}
 
 
@@ -320,8 +241,43 @@ async def get_report_job(job_id: str) -> ReportJob:
     """Current state of a background report job: status, per-step progress, and the result once completed."""
     job = _job_manager.get_job(job_id)
     if job is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"No job with id '{job_id}'")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No such audit. Finished audits are kept for an hour.",
+        )
     return job
 
 
-# TODO: register additional audit routes (report retrieval by id, etc.)
+@app.post("/report/pdf/full", tags=["audit"])
+async def report_pdf_full(request: StructuredPdfReportRequest) -> Response:
+    """Render a finished report, exactly as GET /report/jobs/{id} returned it, as a PDF.
+
+    The browser sends the report back rather than the server looking the job
+    up, so export still works after the job has expired or the instance has
+    restarted. The report must carry a valid server signature
+    (report_signing.py): this endpoint won't put AuditPilot's name on scores
+    it didn't produce.
+    """
+    if not verify_report(request.report):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This report wasn't produced by this AuditPilot server, or was changed "
+            "after it finished. Run the audit again to export it.",
+        )
+    try:
+        # Each export launches a browser; on a single small instance that's
+        # shared with running audits, so exports queue rather than pile up.
+        async with _pdf_slots:
+            pdf_bytes = await build_pdf_report_from_structured(str(request.url), request.report)
+    except Exception as exc:  # noqa: BLE001
+        _logger.exception("pdf.failed error=%s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to generate the PDF.",
+        ) from exc
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="auditpilot-report.pdf"'},
+    )

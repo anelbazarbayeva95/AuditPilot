@@ -1,19 +1,19 @@
-import { useState } from "react"
-import { ArrowLeft, Download, Gauge, Loader2, Search, ScanSearch, SlidersHorizontal, Zap } from "lucide-react"
+import { lazy, Suspense, useRef, useState } from "react"
+import { ArrowLeft, Download, Loader2, Search, ScanSearch, SlidersHorizontal, Zap } from "lucide-react"
 import { Navigate, useLocation, useNavigate } from "react-router-dom"
 
-import { CategoryCard } from "@/components/audit/CategoryCard"
-import { ChartsSection } from "@/components/audit/ChartsSection"
 import { CopyReviewCard } from "@/components/audit/CopyReviewCard"
 import { ExecutiveSummary } from "@/components/audit/ExecutiveSummary"
-import { GroupedFindingsSection, findingGroupAnchorId } from "@/components/audit/GroupedFindingsSection"
+import { GroupedFindingsSection } from "@/components/audit/GroupedFindingsSection"
 import { MethodologyPanel } from "@/components/audit/MethodologyPanel"
+import { PerformanceSection } from "@/components/audit/PerformanceSection"
 import { PrioritizedRecommendations } from "@/components/audit/PrioritizedRecommendations"
 import { ResultsSidebar, type SectionId } from "@/components/audit/ResultsSidebar"
 import { ResultsSubNav, type SubNavItem } from "@/components/audit/ResultsSubNav"
 import { VisualReviewCard } from "@/components/audit/VisualReviewCard"
 import { ApiError, downloadReportPdf } from "@/lib/api"
-import { groupFindingsByTitle } from "@/lib/issueText"
+import { pageCaptureOf } from "@/lib/capture"
+import { findingGroupAnchorId, groupFindingsByTitle } from "@/lib/issueText"
 import { isCopyRawData, isVisualRawData } from "@/lib/rawData"
 import { actionsOf } from "@/lib/summary"
 import type { StructuredAuditReport } from "@/types/audit"
@@ -55,12 +55,18 @@ const SUB_NAV_TITLE: Record<SectionId, string> = {
  * only the active section exists in the DOM at a time), and a right rail of
  * jump links into whatever sub-blocks/issues that section actually has.
  */
+// Recharts is most of the dashboard's weight and only this tab uses it.
+const ChartsSection = lazy(() =>
+  import("@/components/audit/ChartsSection").then((m) => ({ default: m.ChartsSection }))
+)
+
 export function AuditResultsPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const [active, setActive] = useState<SectionId>("summary")
   const [isDownloading, setIsDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState<string | null>(null)
+  const mainRef = useRef<HTMLElement>(null)
 
   if (!isLocationState(location.state)) {
     // Direct navigation/refresh with no audit data — nothing real to show.
@@ -91,10 +97,17 @@ export function AuditResultsPage() {
 
   const visualData = isVisualRawData(report.visual.raw_data) ? report.visual.raw_data : null
   const copyData = isCopyRawData(report.copy.raw_data) ? report.copy.raw_data : null
+  // The capture and measured element boxes, for outlining findings on the page.
+  const capture = pageCaptureOf(report)
+  const perfRaw = report.performance.raw_data as { metrics?: object; opportunities?: unknown[] } | null
 
   function selectSection(id: SectionId) {
     setActive(id)
     window.scrollTo({ top: 0 })
+    // Only the active section is mounted, so the content a keyboard or
+    // screen-reader user was on has just been replaced: take focus to the new
+    // section rather than leaving it on the sidebar with no announcement.
+    requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }))
   }
 
   const subItems: SubNavItem[] = (() => {
@@ -137,7 +150,11 @@ export function AuditResultsPage() {
               : group.title,
         }))
       case "performance":
-        return report.performance.recommendations.map((r, i) => ({ id: `performance-${i + 1}`, label: r.title }))
+        return [
+          perfRaw?.metrics ? { id: "performance-metrics", label: "Measured metrics" } : null,
+          perfRaw?.opportunities?.length ? { id: "performance-opportunities", label: "Opportunities" } : null,
+          ...report.performance.recommendations.map((r, i) => ({ id: `performance-${i + 1}`, label: r.title })),
+        ].filter((item): item is SubNavItem => item !== null)
       case "copy":
         return [
           copyData && copyData.strengths.length > 0 ? { id: "copy-strengths", label: "Strengths" } : null,
@@ -222,7 +239,7 @@ export function AuditResultsPage() {
       <div className="mx-auto grid max-w-[1440px] grid-cols-1 md:grid-cols-[220px_1fr] lg:grid-cols-[220px_1fr_220px]">
         <ResultsSidebar report={report} active={active} onSelect={selectSection} />
 
-        <main className="min-w-0 px-5 py-10 sm:px-10 md:max-w-[820px] print:max-w-none print:px-0 print:py-0">
+        <main ref={mainRef} tabIndex={-1} aria-label="Report section" className="min-w-0 px-5 py-10 outline-none sm:px-10 md:max-w-[820px] print:max-w-none print:px-0 print:py-0">
           {active === "summary" && (
             <ExecutiveSummary report={report} url={url} onViewActions={() => selectSection("actions")} />
           )}
@@ -241,6 +258,7 @@ export function AuditResultsPage() {
               icon={<SlidersHorizontal className="size-4" />}
               result={report.accessibility}
               pageUrl={url}
+              capture={capture}
             />
           )}
           {active === "seo" && (
@@ -250,25 +268,23 @@ export function AuditResultsPage() {
               icon={<Search className="size-4" />}
               result={report.seo}
               pageUrl={url}
+              capture={capture}
             />
           )}
           {active === "performance" && (
-            <CategoryCard
-              id="performance"
-              title="Performance"
-              icon={<Gauge className="size-4" />}
-              result={report.performance}
-            />
+            <PerformanceSection result={report.performance} pageUrl={url} />
           )}
           {active === "copy" && <CopyReviewCard result={report.copy} />}
           {active === "charts" && (
-            <ChartsSection
-              summary={report.summary}
-              onSelectCategory={(category) => selectSection(category as SectionId)}
-              onViewActions={() => selectSection("actions")}
-            />
+            <Suspense fallback={<p className="text-sm text-muted-foreground">Loading charts…</p>}>
+              <ChartsSection
+                summary={report.summary}
+                onSelectCategory={(category) => selectSection(category as SectionId)}
+                onViewActions={() => selectSection("actions")}
+              />
+            </Suspense>
           )}
-          {active === "actions" && <PrioritizedRecommendations report={report} pageUrl={url} />}
+          {active === "actions" && <PrioritizedRecommendations report={report} />}
           {active === "methodology" && <MethodologyPanel report={report} />}
         </main>
 

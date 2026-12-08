@@ -1,4 +1,4 @@
-"""Performance agent (Milestone 7). Runs Lighthouse, checks Core Web Vitals thresholds."""
+"""Performance agent. Runs Lighthouse, checks Core Web Vitals thresholds."""
 
 from __future__ import annotations
 

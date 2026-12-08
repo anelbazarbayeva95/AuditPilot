@@ -221,21 +221,6 @@
   .link:hover::after {
     right: 0;
   }
-
-  /* Subtle pulsing glow on the primary CTA buttons on the homepage — per the
-     new comp's ".cta-pulse" class. */
-  .cta-pulse {
-    animation: cta-pulse 2.6s ease-in-out infinite;
-  }
-  @keyframes cta-pulse {
-    0%,
-    100% {
-      box-shadow: 0 0 0 0 oklch(85% 0.19 128 / 0.5);
-    }
-    50% {
-      box-shadow: 0 0 0 8px oklch(85% 0.19 128 / 0);
-    }
-  }
 }
 
 /*
@@ -262,5 +247,19 @@
 
   [data-slot="card"] {
     box-shadow: none !important;
+  }
+}
+
+/* Visitors who ask their OS for less motion get the end state of every CSS
+   animation and transition. JS-driven ones (count-ups, the typewriter
+   placeholder) check usePrefersReducedMotion() in lib/motion.ts. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
