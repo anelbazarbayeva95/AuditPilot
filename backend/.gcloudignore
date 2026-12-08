@@ -1,0 +1,10 @@
+# Files `gcloud run deploy --source backend` must not upload. Keep in step
+# with .dockerignore; above all, .env holds the local Gemini key.
+.gcloudignore
+.env
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+tests/

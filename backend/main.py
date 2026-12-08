@@ -143,7 +143,9 @@ _log_lighthouse_config()
 # is required to pick up a changed key.
 _orchestrator = AuditOrchestrator()
 _report_builder = ReportBuilder()
-_job_manager = JobManager()
+# MAX_CONCURRENT_AUDITS caps simultaneous audits (unset or 0: no cap). The
+# Cloud Run deployment sets it, since it runs exactly one instance.
+_job_manager = JobManager(max_concurrent=int(os.environ.get("MAX_CONCURRENT_AUDITS") or 0) or None)
 
 app = FastAPI(
     title="AuditPilot API",

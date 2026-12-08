@@ -1,0 +1,1229 @@
+{
+  "generated_at": "2026-12-07T18:59:33+00:00",
+  "axe_core_version": "4.14.1",
+  "summary": {
+    "sites_attempted": 30,
+    "sites_loaded": 21,
+    "rules": {
+      "missing_alt_text": {
+        "axe_rules": [
+          "image-alt"
+        ],
+        "sites_both": 0,
+        "sites_auditpilot_only": 2,
+        "sites_axe_only": 0,
+        "sites_neither": 19,
+        "site_agreement": 0.9047619047619048,
+        "cohens_kappa": 0.0,
+        "elements_auditpilot": 11,
+        "elements_axe": 0
+      },
+      "empty_button": {
+        "axe_rules": [
+          "button-name",
+          "input-button-name",
+          "aria-command-name"
+        ],
+        "sites_both": 2,
+        "sites_auditpilot_only": 4,
+        "sites_axe_only": 0,
+        "sites_neither": 15,
+        "site_agreement": 0.8095238095238095,
+        "cohens_kappa": 0.4166666666666666,
+        "elements_auditpilot": 12,
+        "elements_axe": 3
+      },
+      "missing_label": {
+        "axe_rules": [
+          "label",
+          "select-name"
+        ],
+        "sites_both": 0,
+        "sites_auditpilot_only": 4,
+        "sites_axe_only": 0,
+        "sites_neither": 17,
+        "site_agreement": 0.8095238095238095,
+        "cohens_kappa": 0.0,
+        "elements_auditpilot": 6,
+        "elements_axe": 0
+      },
+      "missing_page_title": {
+        "axe_rules": [
+          "document-title"
+        ],
+        "sites_both": 0,
+        "sites_auditpilot_only": 0,
+        "sites_axe_only": 0,
+        "sites_neither": 21,
+        "site_agreement": 1.0,
+        "cohens_kappa": null,
+        "elements_auditpilot": 0,
+        "elements_axe": 0
+      }
+    },
+    "unmapped_auditpilot_sites_flagged": {
+      "multiple_h1": 1
+    },
+    "auditpilot_elements_on_sites_where_it_flagged_more": {
+      "missing_alt_text": {
+        "hidden": 11,
+        "exposed": 0,
+        "unknown": 0
+      },
+      "empty_button": {
+        "hidden": 8,
+        "exposed": 3,
+        "unknown": 0
+      },
+      "missing_label": {
+        "hidden": 0,
+        "exposed": 0,
+        "unknown": 6
+      },
+      "missing_page_title": {
+        "hidden": 0,
+        "exposed": 0,
+        "unknown": 0
+      }
+    }
+  },
+  "sites": [
+    {
+      "url": "https://www.gov.uk/",
+      "status": "ok",
+      "final_url": "https://www.gov.uk/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.usa.gov/",
+      "status": "ok",
+      "final_url": "https://www.usa.gov/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 3,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [
+          {
+            "selector": "#usagov_all_gov-mobile > button",
+            "context": "#usagov_all_gov-mobile > button",
+            "hidden_from_at": true
+          },
+          {
+            "selector": "#usagov_all_gov-desktop > button",
+            "context": "#usagov_all_gov-desktop > button",
+            "hidden_from_at": false
+          },
+          {
+            "selector": "#header > nav > div > button",
+            "context": "#header > nav > div > button",
+            "hidden_from_at": true
+          }
+        ],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.nasa.gov/",
+      "status": "error",
+      "final_url": null,
+      "http_status": 429,
+      "error": "HTTP 429",
+      "auditpilot": null,
+      "axe": null,
+      "axe_incomplete": null,
+      "auditpilot_unmapped": null,
+      "auditpilot_elements": null,
+      "axe_elements": null
+    },
+    {
+      "url": "https://www.nps.gov/",
+      "status": "ok",
+      "final_url": "https://www.nps.gov/index.htm",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.loc.gov/",
+      "status": "ok",
+      "final_url": "https://www.loc.gov/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.cdc.gov/",
+      "status": "ok",
+      "final_url": "https://www.cdc.gov/index.html",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.nyc.gov/",
+      "status": "error",
+      "final_url": null,
+      "http_status": 403,
+      "error": "HTTP 403",
+      "auditpilot": null,
+      "axe": null,
+      "axe_incomplete": null,
+      "auditpilot_unmapped": null,
+      "auditpilot_elements": null,
+      "axe_elements": null
+    },
+    {
+      "url": "https://www.pace.edu/",
+      "status": "ok",
+      "final_url": "https://www.pace.edu/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.mit.edu/",
+      "status": "ok",
+      "final_url": "https://www.mit.edu/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.stanford.edu/",
+      "status": "ok",
+      "final_url": "https://www.stanford.edu/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.columbia.edu/",
+      "status": "error",
+      "final_url": null,
+      "http_status": 403,
+      "error": "HTTP 403",
+      "auditpilot": null,
+      "axe": null,
+      "axe_incomplete": null,
+      "auditpilot_unmapped": null,
+      "auditpilot_elements": null,
+      "axe_elements": null
+    },
+    {
+      "url": "https://www.redcross.org/",
+      "status": "error",
+      "final_url": null,
+      "http_status": 403,
+      "error": "HTTP 403",
+      "auditpilot": null,
+      "axe": null,
+      "axe_incomplete": null,
+      "auditpilot_unmapped": null,
+      "auditpilot_elements": null,
+      "axe_elements": null
+    },
+    {
+      "url": "https://www.unicef.org/",
+      "status": "ok",
+      "final_url": "https://www.unicef.org/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 1,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [
+          {
+            "selector": null,
+            "context": "created[min]",
+            "hidden_from_at": null
+          }
+        ],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.habitat.org/",
+      "status": "ok",
+      "final_url": "https://www.habitat.org/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 3,
+        "missing_label": 1,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 1,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [
+          {
+            "selector": "div > div > form > button",
+            "context": "div > div > form > button",
+            "hidden_from_at": false
+          },
+          {
+            "selector": "div:nth-of-type(1) > div:nth-of-type(2) > div > button",
+            "context": "div:nth-of-type(1) > div:nth-of-type(2) > div > button",
+            "hidden_from_at": true
+          },
+          {
+            "selector": "div > div:nth-of-type(2) > div > button",
+            "context": "div > div:nth-of-type(2) > div > button",
+            "hidden_from_at": true
+          }
+        ],
+        "missing_label": [
+          {
+            "selector": null,
+            "context": "search",
+            "hidden_from_at": null
+          }
+        ],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [
+          {
+            "axe_rule": "button-name",
+            "target": [
+              ".header-search__submit"
+            ],
+            "html": "<button class=\"header-search__submit\" type=\"submit\" tabindex=\"-1\">"
+          }
+        ],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.feedingamerica.org/",
+      "status": "ok",
+      "final_url": "https://www.feedingamerica.org/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://wikimediafoundation.org/",
+      "status": "ok",
+      "final_url": "https://wikimediafoundation.org/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 2,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [
+          {
+            "selector": null,
+            "context": "preSelect",
+            "hidden_from_at": null
+          },
+          {
+            "selector": null,
+            "context": "mailchimp_sf_alt_email",
+            "hidden_from_at": null
+          }
+        ],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.khanacademy.org/",
+      "status": "error",
+      "final_url": null,
+      "http_status": null,
+      "error": "Error: Page.eval_on_selector_all: Execution context was destroyed, most likely because of a navigation",
+      "auditpilot": null,
+      "axe": null,
+      "axe_incomplete": null,
+      "auditpilot_unmapped": null,
+      "auditpilot_elements": null,
+      "axe_elements": null
+    },
+    {
+      "url": "https://www.si.edu/",
+      "status": "error",
+      "final_url": null,
+      "http_status": 403,
+      "error": "HTTP 403",
+      "auditpilot": null,
+      "axe": null,
+      "axe_incomplete": null,
+      "auditpilot_unmapped": null,
+      "auditpilot_elements": null,
+      "axe_elements": null
+    },
+    {
+      "url": "https://www.metmuseum.org/",
+      "status": "error",
+      "final_url": null,
+      "http_status": 429,
+      "error": "HTTP 429",
+      "auditpilot": null,
+      "axe": null,
+      "axe_incomplete": null,
+      "auditpilot_unmapped": null,
+      "auditpilot_elements": null,
+      "axe_elements": null
+    },
+    {
+      "url": "https://www.npr.org/",
+      "status": "ok",
+      "final_url": "https://www.npr.org/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 10,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [
+          {
+            "selector": "li:nth-of-type(1) > a > div > img",
+            "context": "https://npr.brightspotcdn.com/dims3/default/strip/false/crop/7347x4133+0+0/resize/800/quality/85/format/webp/?url=https%3A%2F%2Fnpr-production-npr.s3.us-east-1.amazonaws.com%2Fbrightspot%2Ffa%2F60%2F122a0f5d409c877ae0a18f402544%2F20261125-erykah-badu-and-the-alchemist-tdc-as05.jpg",
+            "hidden_from_at": true
+          },
+          {
+            "selector": "li:nth-of-type(2) > a > div > img",
+            "context": "https://npr.brightspotcdn.com/dims3/default/strip/false/crop/7878x4431+0+0/resize/800/quality/85/format/webp/?url=https%3A%2F%2Fnpr-production-npr.s3.us-east-1.amazonaws.com%2Fbrightspot%2F23%2Fe8%2Faae3844449bdbc2dd4b527200524%2F20261019-interpol-credit-lexybeale-07.jpg",
+            "hidden_from_at": true
+          },
+          {
+            "selector": "li:nth-of-type(3) > a > div > img",
+            "context": "https://npr.brightspotcdn.com/dims3/default/strip/false/crop/7347x4131+0+0/resize/800/quality/85/format/webp/?url=https%3A%2F%2Fnpr-production-npr.s3.us-east-1.amazonaws.com%2Fbrightspot%2Fc4%2Fc5%2F4255b7b64eb3ba9c90d76e2bbf89%2F20261123-kim-gordon-tiny-desk-photo-credit-alanteserene-04.jpg",
+            "hidden_from_at": true
+          },
+          {
+            "selector": "li:nth-of-type(4) > a > div > img",
+            "context": "https://npr.brightspotcdn.com/dims3/default/strip/false/crop/5000x2813+0+0/resize/800/quality/85/format/webp/?url=https%3A%2F%2Fnpr-production-npr.s3.us-east-1.amazonaws.com%2Fbrightspot%2F6a%2Fa7%2F0faed0674766904cf8d7b7b8a490%2Fdsc01212.jpg",
+            "hidden_from_at": true
+          },
+          {
+            "selector": "li:nth-of-type(5) > a > div > img",
+            "context": "https://npr.brightspotcdn.com/dims3/default/strip/false/crop/7246x4076+0+0/resize/800/quality/85/format/webp/?url=https%3A%2F%2Fnpr-production-npr.s3.us-east-1.amazonaws.com%2Fbrightspot%2Fcc%2F63%2F839c86e746aeab3ae2e7b2d57722%2F20261020-willliverman-credit-lexybeale-04.jpg",
+            "hidden_from_at": true
+          },
+          {
+            "selector": "li:nth-of-type(6) > a > div > img",
+            "context": "https://npr.brightspotcdn.com/dims3/default/strip/false/crop/7453x4192+0+0/resize/800/quality/85/format/webp/?url=https%3A%2F%2Fnpr-production-npr.s3.us-east-1.amazonaws.com%2Fbrightspot%2F48%2F2d%2F0c8768714c9ab263979d66e48d2f%2F20261022-miked-credit-lexybeale-09.jpg",
+            "hidden_from_at": true
+          },
+          {
+            "selector": "li:nth-of-type(7) > a > div > img",
+            "context": "https://npr.brightspotcdn.com/dims3/default/strip/false/crop/1920x1079+0+0/resize/800/quality/85/format/webp/?url=https%3A%2F%2Fnpr-production-npr.s3.us-east-1.amazonaws.com%2Fbrightspot%2F71%2F22%2F81244b9b476fb6e80b5043d6cf43%2F20261118-tove-lo.jpg",
+            "hidden_from_at": true
+          },
+          {
+            "selector": "li:nth-of-type(8) > a > div > img",
+            "context": "https://npr.brightspotcdn.com/dims3/default/strip/false/crop/8192x4608+0+0/resize/800/quality/85/format/webp/?url=https%3A%2F%2Fnpr-brightspot.s3.amazonaws.com%2Fc8%2Fe6%2Fb2b91c0844feb505fa4b62d96b63%2F20261016-graciescorner-credit-lexybeale-05.jpg",
+            "hidden_from_at": true
+          },
+          {
+            "selector": "li:nth-of-type(9) > a > div > img",
+            "context": "https://npr.brightspotcdn.com/dims3/default/strip/false/crop/4500x2530+0+0/resize/800/quality/85/format/webp/?url=http%3A%2F%2Fnpr-brightspot.s3.amazonaws.com%2F34%2F44%2Fe3918eeb4bcfa9230be23120f334%2F1112-tinydesk-robyn-mz05.jpg",
+            "hidden_from_at": true
+          },
+          {
+            "selector": "li:nth-of-type(10) > a > div > img",
+            "context": "https://npr.brightspotcdn.com/dims3/default/strip/false/crop/9504x5344+0+0/resize/800/quality/85/format/webp/?url=http%3A%2F%2Fnpr-brightspot.s3.amazonaws.com%2F01%2F06%2F7a3ceac843218631e505ec0c203d%2Ffatjoe-credit-egillis-92.jpg",
+            "hidden_from_at": true
+          }
+        ],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.theguardian.com/us",
+      "status": "ok",
+      "final_url": "https://www.theguardian.com/us",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 1,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 2,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [
+          {
+            "selector": "div > div > div > button",
+            "context": "div > div > div > button",
+            "hidden_from_at": false
+          }
+        ],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [
+          {
+            "axe_rule": "button-name",
+            "target": [
+              ".dcr-sgagsy > gu-island[name=\"SelfHostedVideo\"][priority=\"critical\"][deferuntil=\"visible\"] > figure > .dcr-l97w7y > .dcr-179wty7 > .controls-container.dcr-1b9w9mp > .play-pause-icon.dcr-19641bk[data-testid=\"play-icon\"]"
+            ],
+            "html": "<button type=\"button\" class=\"play-pause-icon dcr-19641bk\" data-link-name=\"gu-video-loop-play-7484094e-06b6-44c2-9698-03affb8aab30\" data-testid=\"play-icon\">"
+          },
+          {
+            "axe_rule": "button-name",
+            "target": [
+              ".dcr-6jojww > gu-island[name=\"SelfHostedVideo\"][priority=\"critical\"][deferuntil=\"visible\"] > figure > .dcr-l97w7y > .dcr-179wty7 > .controls-container.dcr-1b9w9mp > .play-pause-icon.dcr-19641bk[data-testid=\"play-icon\"]"
+            ],
+            "html": "<button type=\"button\" class=\"play-pause-icon dcr-19641bk\" data-link-name=\"gu-video-loop-play-6a3918a9-bab5-4d53-861a-b8096a854cd5\" data-testid=\"play-icon\">"
+          }
+        ],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.python.org/",
+      "status": "ok",
+      "final_url": "https://www.python.org/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 1
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.mozilla.org/",
+      "status": "ok",
+      "final_url": "https://www.mozilla.org/en-US/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.w3.org/",
+      "status": "error",
+      "final_url": null,
+      "http_status": 403,
+      "error": "HTTP 403",
+      "auditpilot": null,
+      "axe": null,
+      "axe_incomplete": null,
+      "auditpilot_unmapped": null,
+      "auditpilot_elements": null,
+      "axe_elements": null
+    },
+    {
+      "url": "https://www.wikipedia.org/",
+      "status": "ok",
+      "final_url": "https://www.wikipedia.org/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 1,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [
+          {
+            "selector": "#www-wikipedia-org > main > dialog > button",
+            "context": "#www-wikipedia-org > main > dialog > button",
+            "hidden_from_at": true
+          }
+        ],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://github.com/",
+      "status": "ok",
+      "final_url": "https://github.com/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.gnu.org/",
+      "status": "error",
+      "final_url": null,
+      "http_status": null,
+      "error": "TimeoutError: Page.goto: Timeout 30000ms exceeded.",
+      "auditpilot": null,
+      "axe": null,
+      "axe_incomplete": null,
+      "auditpilot_unmapped": null,
+      "auditpilot_elements": null,
+      "axe_elements": null
+    },
+    {
+      "url": "https://www.craigslist.org/",
+      "status": "ok",
+      "final_url": "https://www.craigslist.org/area/sfbay",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 2,
+        "missing_label": 2,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [
+          {
+            "selector": "div:nth-of-type(3) > div > div:nth-of-type(1) > button:nth-of-type(1)",
+            "context": "div:nth-of-type(3) > div > div:nth-of-type(1) > button:nth-of-type(1)",
+            "hidden_from_at": false
+          },
+          {
+            "selector": "div:nth-of-type(3) > div > div:nth-of-type(1) > button:nth-of-type(2)",
+            "context": "div:nth-of-type(3) > div > div:nth-of-type(1) > button:nth-of-type(2)",
+            "hidden_from_at": true
+          }
+        ],
+        "missing_label": [
+          {
+            "selector": null,
+            "context": "input",
+            "hidden_from_at": null
+          },
+          {
+            "selector": null,
+            "context": "text",
+            "hidden_from_at": null
+          }
+        ],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.ikea.com/us/en/",
+      "status": "ok",
+      "final_url": "https://www.ikea.com/us/en/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 1,
+        "empty_button": 2,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [
+          {
+            "selector": "#P0-1 > img",
+            "context": "https://www.ikea.com/ext/ingkadam/m/6e20db6ba224c4a4/thumbnail/US-0019347_MM004122.jpg?f=xxxs",
+            "hidden_from_at": true
+          }
+        ],
+        "empty_button": [
+          {
+            "selector": "div > div > div:nth-of-type(2) > button",
+            "context": "div > div > div:nth-of-type(2) > button",
+            "hidden_from_at": true
+          },
+          {
+            "selector": "div > div:nth-of-type(1) > div:nth-of-type(2) > button",
+            "context": "div > div:nth-of-type(1) > div:nth-of-type(2) > button",
+            "hidden_from_at": true
+          }
+        ],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    },
+    {
+      "url": "https://www.patagonia.com/",
+      "status": "ok",
+      "final_url": "https://www.patagonia.com/",
+      "http_status": 200,
+      "error": null,
+      "auditpilot": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "axe_incomplete": {
+        "missing_alt_text": 0,
+        "empty_button": 0,
+        "missing_label": 0,
+        "missing_page_title": 0
+      },
+      "auditpilot_unmapped": {
+        "multiple_h1": 0
+      },
+      "auditpilot_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      },
+      "axe_elements": {
+        "missing_alt_text": [],
+        "empty_button": [],
+        "missing_label": [],
+        "missing_page_title": []
+      }
+    }
+  ]
+}

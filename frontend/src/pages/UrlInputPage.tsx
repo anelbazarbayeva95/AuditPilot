@@ -18,7 +18,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ApiError, createReportJob } from "@/lib/api"
+import { ApiError, createReportJob, warmUpApi } from "@/lib/api"
 import { getScoreBand, scoreBandIndicatorClass } from "@/lib/score"
 
 /** Normalizes user input into a fully-qualified URL, or returns null if invalid. */
@@ -200,6 +200,10 @@ export function UrlInputPage() {
 
   const heroInputRef = useRef<HTMLInputElement>(null)
   const heroSectionRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    warmUpApi()
+  }, [])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<!--
+  Harness self-test page for compare_axe.py. The expected counts are written
+  next to each element so a change in either tool's behaviour shows up as a
+  mismatch in `python eval/compare_axe.py --self-test`.
+
+  No <title>: both tools should flag the page title.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+</head>
+<body>
+  <main>
+    <h1>First heading</h1>
+    <h1>Second heading</h1>  <!-- AuditPilot: multiple_h1. axe: no equivalent rule. -->
+
+    <img src="a.png">                       <!-- both flag -->
+    <img src="b.png" alt="">                <!-- neither: decorative -->
+    <img src="c.png" alt="A described image">
+    <img src="d.png" aria-label="Named by ARIA">  <!-- axe passes; AuditPilot flags (no alt attribute) -->
+    <img src="e.png" style="display:none">  <!-- not rendered: axe skips it; AuditPilot flags it, hidden_from_at=true -->
+
+    <button></button>                       <!-- both flag -->
+    <button aria-label="Close"></button>
+    <button>Submit</button>
+    <div role="button"></div>               <!-- both flag (axe: aria-command-name) -->
+    <input type="submit" value="">          <!-- both flag (axe: input-button-name) -->
+
+    <input type="text" name="unlabelled">   <!-- both flag -->
+    <input type="text" name="placeholder_only" placeholder="Email">  <!-- axe passes; AuditPilot flags -->
+    <label for="ok">Name</label><input type="text" id="ok" name="ok">
+    <select name="choice"><option>One</option></select>  <!-- both flag (axe: select-name) -->
+  </main>
+</body>
+</html>

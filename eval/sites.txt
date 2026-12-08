@@ -1,0 +1,45 @@
+# Public sites for the AuditPilot vs axe-core comparison (eval/compare_axe.py).
+# A mix of government, university, nonprofit, cultural, news, documentation
+# and commerce sites, all home pages. One URL per line; # starts a comment.
+
+# Government
+https://www.gov.uk/
+https://www.usa.gov/
+https://www.nasa.gov/
+https://www.nps.gov/
+https://www.loc.gov/
+https://www.cdc.gov/
+https://www.nyc.gov/
+
+# Universities
+https://www.pace.edu/
+https://www.mit.edu/
+https://www.stanford.edu/
+https://www.columbia.edu/
+
+# Nonprofits
+https://www.redcross.org/
+https://www.unicef.org/
+https://www.habitat.org/
+https://www.feedingamerica.org/
+https://wikimediafoundation.org/
+https://www.khanacademy.org/
+
+# Culture and news
+https://www.si.edu/
+https://www.metmuseum.org/
+https://www.npr.org/
+https://www.theguardian.com/us
+
+# Documentation and open source
+https://www.python.org/
+https://www.mozilla.org/
+https://www.w3.org/
+https://www.wikipedia.org/
+https://github.com/
+https://www.gnu.org/
+
+# Commerce
+https://www.craigslist.org/
+https://www.ikea.com/us/en/
+https://www.patagonia.com/
