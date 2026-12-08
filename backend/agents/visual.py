@@ -25,7 +25,7 @@ from typing import Any, Optional, Union
 
 from agents.base import BaseAgent
 from agents.prioritization import prioritize
-from agents.prompts.visual import build_visual_prompt
+from agents.prompts.visual import VISUAL_ANALYSIS_SYSTEM_PROMPT, build_visual_prompt
 from gemini_client import GeminiClient, GeminiClientError
 from labels import humanize, pluralize
 from models.schemas import (
@@ -108,7 +108,10 @@ class VisualAgent(BaseAgent):
 
         try:
             raw_response = await self._gemini_client.generate_content_with_images(
-                prompt, [screenshots.viewport_png, screenshots.full_page_png]
+                prompt,
+                [screenshots.viewport_png, screenshots.full_page_png],
+                system_instruction=VISUAL_ANALYSIS_SYSTEM_PROMPT,
+                json_output=True,
             )
         except GeminiClientError as exc:
             logger.warning("visual_agent.gemini_call failed error=%s", exc)

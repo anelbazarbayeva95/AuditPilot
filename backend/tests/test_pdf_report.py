@@ -438,7 +438,7 @@ class TestActionPlan:
 
         # Seven identical button findings become one ranked action, not seven
         # rows — the plan is a work list, not a copy of the findings.
-        assert plan_page.count("Button with no accessible name") == 1
+        assert plan_page.count("Name every button") == 1
 
     def test_related_findings_across_categories_become_one_action(self):
         """One alt-attribute edit closes an Accessibility and an SEO finding."""

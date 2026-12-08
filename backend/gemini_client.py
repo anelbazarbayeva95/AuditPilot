@@ -31,6 +31,14 @@ DEFAULT_TEMPERATURE = 0.0
 logger = logging.getLogger(__name__)
 
 
+def _config(types: Any, temperature: float, system_instruction: Optional[str], json_output: bool) -> Any:
+    return types.GenerateContentConfig(
+        temperature=temperature,
+        system_instruction=system_instruction,
+        response_mime_type="application/json" if json_output else None,
+    )
+
+
 class GeminiClientError(Exception):
     """Raised when Gemini can't be reached, isn't configured, or errors out."""
 
@@ -129,8 +137,18 @@ class GeminiClient:
         self._client = genai.Client(api_key=self._api_key)
         return self._client
 
-    async def generate_content(self, prompt: str, *, temperature: float = DEFAULT_TEMPERATURE) -> str:
+    async def generate_content(
+        self,
+        prompt: str,
+        *,
+        temperature: float = DEFAULT_TEMPERATURE,
+        system_instruction: Optional[str] = None,
+        json_output: bool = False,
+    ) -> str:
         """Send `prompt` to Gemini and return the raw text response.
+
+        `system_instruction` sets the model's role apart from the page data in
+        the prompt; `json_output` asks the API for a JSON response.
 
         Raises:
             GeminiClientError: if the API key is missing, the SDK isn't
@@ -152,7 +170,7 @@ class GeminiClient:
                 client.models.generate_content,
                 model=self._model_name,
                 contents=prompt,
-                config=types.GenerateContentConfig(temperature=temperature),
+                config=_config(types, temperature, system_instruction, json_output),
             )
         except GeminiClientError as exc:
             _log_gemini_failure("text", exc, time.perf_counter() - started)
@@ -177,6 +195,8 @@ class GeminiClient:
         *,
         mime_type: str = "image/png",
         temperature: float = DEFAULT_TEMPERATURE,
+        system_instruction: Optional[str] = None,
+        json_output: bool = False,
     ) -> str:
         """Like generate_content, but attaches one or more images alongside the prompt.
 
@@ -209,7 +229,7 @@ class GeminiClient:
                 client.models.generate_content,
                 model=self._model_name,
                 contents=contents,
-                config=types.GenerateContentConfig(temperature=temperature),
+                config=_config(types, temperature, system_instruction, json_output),
             )
         except GeminiClientError as exc:
             _log_gemini_failure("image", exc, time.perf_counter() - started)

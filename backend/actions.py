@@ -55,7 +55,10 @@ class _ActionSpec:
 
     key: str
     title: str
-    description: str
+    # None: the finding's own description is the fix (the model-written
+    # recommendations and the measured performance findings, which already
+    # name the specific change).
+    description: Optional[str] = None
     standard: Optional[str] = None
 
 
@@ -110,6 +113,72 @@ _register(
     "multiple_h1",
     "missing_h1",
 )
+
+_register(
+    _ActionSpec(
+        key="button-names",
+        title="Name every button",
+        description=(
+            "Give each flagged button a name: visible text, or an aria-label for a button that "
+            "shows only an icon. Without one, a screen reader announces just \"button\"."
+        ),
+        standard="WCAG 4.1.2 — Name, Role, Value (Level A)",
+    ),
+    "empty_button",
+)
+_register(
+    _ActionSpec(
+        key="field-labels",
+        title="Label every form field",
+        description=(
+            "Give each flagged field a visible <label for=\"…\">, or aria-labelledby pointing at "
+            "visible text. A placeholder isn't a label: it disappears as soon as the user types."
+        ),
+        standard="WCAG 3.3.2 — Labels or Instructions (Level A)",
+    ),
+    "missing_label",
+)
+_register(
+    _ActionSpec(
+        key="meta-description",
+        title="Write a meta description",
+        description=(
+            "Add a <meta name=\"description\"> of roughly 150 characters that says what the page "
+            "offers. Without one, search engines pick their own snippet for the result."
+        ),
+    ),
+    "missing_meta_description",
+)
+_register(
+    _ActionSpec(
+        key="open-graph",
+        title="Add Open Graph tags",
+        description=(
+            "Add og:title, og:description and og:image so links to this page show a proper "
+            "preview when shared on social platforms and in messaging apps."
+        ),
+    ),
+    "missing_open_graph_tags",
+)
+
+# Measured performance findings and model-written recommendations: the
+# finding's own text already names the change, so only the title is set here,
+# phrased as the thing to do rather than the problem observed.
+for _rule_id, _key, _title in [
+    ("slow_lcp", "lcp", "Make the main content appear sooner (LCP)"),
+    ("high_cls", "cls", "Stop the layout shifting while it loads (CLS)"),
+    ("slow_inp", "inp", "Make interactions respond faster (INP)"),
+    ("value_proposition_clarity", "copy-value-proposition", "Say plainly what you offer and for whom"),
+    ("readability", "copy-readability", "Make the copy easier to scan"),
+    ("cta_quality", "copy-cta", "Make call-to-action text specific"),
+    ("jargon", "copy-jargon", "Replace jargon with plain language"),
+    ("trust_signals", "copy-trust", "Back claims with concrete evidence"),
+    ("visual_hierarchy", "visual-hierarchy", "Give the page one clear focal point"),
+    ("cta_visibility", "visual-cta", "Make the main call to action stand out"),
+    ("layout_issues", "visual-layout", "Fix the layout problems"),
+    ("contrast_problems", "visual-contrast", "Raise the contrast of hard-to-read text"),
+]:
+    _register(_ActionSpec(key=_key, title=_title), _rule_id)
 
 
 def build_action_plan(
@@ -170,7 +239,7 @@ def _merge(actions: dict[str, ActionItem], rec: Recommendation, category: str) -
         actions[key] = ActionItem(
             key=key,
             title=spec.title if spec else rec.title,
-            description=spec.description if spec else rec.description,
+            description=(spec.description if spec and spec.description else rec.description),
             categories=[category],
             rule_ids=[rec.rule_id] if rec.rule_id else [],
             findings_resolved=1,

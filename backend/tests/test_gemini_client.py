@@ -91,8 +91,20 @@ async def test_generate_content_passes_model_and_prompt_through():
     assert fake_client.models.last_call["config"].temperature == 0.7
 
 
+async def test_system_instruction_and_json_mode_reach_the_api():
+    client = GeminiClient(api_key="fake-key-for-test")
+    fake_client = _FakeGenaiClient(response=_Response("{}"))
+    client._client = fake_client
+
+    await client.generate_content("page data", system_instruction="You are an auditor.", json_output=True)
+
+    config = fake_client.models.last_call["config"]
+    assert config.system_instruction == "You are an auditor."
+    assert config.response_mime_type == "application/json"
+
+
 # ---------------------------------------------------------------------------
-# generate_content_with_images (Milestone 11 — VisualAgent)
+# generate_content_with_images (VisualAgent)
 # ---------------------------------------------------------------------------
 
 async def test_generate_content_with_images_raises_without_api_key(monkeypatch):
