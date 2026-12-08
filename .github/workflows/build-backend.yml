@@ -2,20 +2,10 @@ name: Build backend image
 
 # Builds backend/Dockerfile and pushes it to GitHub Container Registry.
 #
-# This exists because Azure Container Registry's remote build (ACR Tasks) is
-# blocked on Azure for Students / free-tier subscriptions as an anti-abuse
-# measure — there's no local Docker daemon in Azure Cloud Shell either, so
-# GitHub's own runners (which do have one) are the path of least resistance
-# for building an image that needs Playwright's Chromium + Node/lighthouse
-# without any local tooling.
-#
-# NOTE: this only builds and pushes the image to ghcr.io — it does not
-# trigger Azure Container Apps to pull it. Azure caches whatever image
-# digest a revision was created with, so pushing a new `:latest` here does
-# NOT auto-redeploy the running container app. After this workflow
-# completes, create a new revision in the Azure Portal (or run
-# `az containerapp update --image ghcr.io/<owner>/auditpilot-backend:latest`)
-# to actually roll the new image out.
+# Originally the deploy path for Azure Container Apps. The backend now runs on
+# Google Cloud Run, deployed from source by deploy/cloud-run.sh (Cloud Run
+# can't pull from ghcr.io), so this image is no longer what production runs.
+# It's kept as a published, versioned image of the backend.
 
 on:
   workflow_dispatch:

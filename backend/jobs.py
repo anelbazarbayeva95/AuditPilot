@@ -111,6 +111,7 @@ class JobManager:
         scrape_fn: Optional[ScrapeFn] = None,
         screenshot_fn: Optional[ScreenshotFn] = None,
         gemini_client: Optional[GeminiClient] = None,
+        max_concurrent: Optional[int] = None,
     ) -> None:
         self._accessibility_agent = accessibility_agent or AccessibilityAgent()
         self._seo_agent = seo_agent or SEOAgent()
@@ -125,6 +126,13 @@ class JobManager:
         # here should never affect accessibility/SEO scoring.
         self._gemini_client = gemini_client or GeminiClient()
         self._jobs: dict[str, ReportJob] = {}
+        # Each audit runs up to three Chromium processes at once (scrape,
+        # screenshots, Lighthouse). On a single small instance, such as the
+        # one Cloud Run deployment that holds these in-memory jobs, too many
+        # concurrent audits run it out of memory and every in-flight job is
+        # lost. Jobs past the limit wait as "pending" until a slot frees.
+        # None means no limit.
+        self._slots = asyncio.Semaphore(max_concurrent) if max_concurrent else None
 
     def create_job(self, url: str) -> str:
         """Registers a new job and kicks off its background run. Returns the job id."""
@@ -135,8 +143,15 @@ class JobManager:
             status=AuditStatus.PENDING,
             progress={step: "pending" for step in _STEPS},
         )
-        asyncio.create_task(self._run(job_id, url))
+        asyncio.create_task(self._run_when_slot_free(job_id, url))
         return job_id
+
+    async def _run_when_slot_free(self, job_id: str, url: str) -> None:
+        if self._slots is None:
+            await self._run(job_id, url)
+            return
+        async with self._slots:
+            await self._run(job_id, url)
 
     def get_job(self, job_id: str) -> Optional[ReportJob]:
         return self._jobs.get(job_id)
