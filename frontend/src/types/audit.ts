@@ -262,6 +262,8 @@ export interface StructuredAuditReport {
   screenshot_viewport_base64: string | null
   screenshot_quality?: ScreenshotQuality | null
   run_context?: RunContext | null
+  /** Server HMAC over the report; the PDF endpoint renders only reports that verify. */
+  signature?: string | null
 }
 
 export type JobStatus = "pending" | "running" | "completed" | "failed"

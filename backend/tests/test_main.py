@@ -12,8 +12,6 @@ import pytest
 from starlette.testclient import TestClient
 
 import main
-from models.schemas import AuditCategory, AuditResult, CategoryResult, ScrapedPageData
-from scraper import ScraperError
 
 
 @pytest.fixture
@@ -47,90 +45,38 @@ class TestCors:
         assert "access-control-allow-credentials" not in response.headers
 
 
-class TestAuditScrapeEndpoint:
-    def test_malformed_url_returns_422(self, client):
-        response = client.post("/audit", json={"url": "not-a-url"})
-        assert response.status_code == 422
+class TestAuditLimits:
+    def test_rate_limit_per_client(self, client, monkeypatch):
+        created = []
+        monkeypatch.setattr(main._job_manager, "create_job", lambda url: created.append(url) or "id")
+        monkeypatch.setattr(main, "_AUDITS_PER_WINDOW", 2)
+        main._recent_audits.clear()
+        headers = {"X-Forwarded-For": "203.0.113.7, 10.0.0.1"}
+        codes = [
+            client.post("/report/jobs", json={"url": "https://example.com"}, headers=headers).status_code
+            for _ in range(3)
+        ]
+        assert codes == [202, 202, 429]
+        # A different client is unaffected.
+        other = client.post("/report/jobs", json={"url": "https://example.com"},
+                            headers={"X-Forwarded-For": "198.51.100.2"})
+        assert other.status_code == 202
+        main._recent_audits.clear()
 
-    def test_scrape_success(self, client, monkeypatch):
-        page = ScrapedPageData(url="https://example.com", title="Example")
+    def test_full_queue_returns_503(self, client, monkeypatch):
+        from jobs import JobQueueFull
 
-        async def fake_scrape(url: str) -> ScrapedPageData:
-            return page
+        def full(url):
+            raise JobQueueFull("busy")
 
-        monkeypatch.setattr(main, "scrape_website", fake_scrape)
-        response = client.post("/audit", json={"url": "https://example.com"})
+        monkeypatch.setattr(main._job_manager, "create_job", full)
+        main._recent_audits.clear()
+        response = client.post("/report/jobs", json={"url": "https://example.com"})
+        assert response.status_code == 503
+        main._recent_audits.clear()
 
-        assert response.status_code == 200
-        assert response.json()["title"] == "Example"
-
-    def test_scrape_failure_returns_502(self, client, monkeypatch):
-        async def fake_scrape(url: str) -> ScrapedPageData:
-            raise ScraperError("could not load page")
-
-        monkeypatch.setattr(main, "scrape_website", fake_scrape)
-        response = client.post("/audit", json={"url": "https://example.com"})
-
-        assert response.status_code == 502
-        assert "could not load page" in response.json()["detail"]
-
-
-class _FakeOrchestrator:
-    def __init__(self, result: AuditResult | None = None, error: Exception | None = None):
-        self._result = result
-        self._error = error
-        self.last_url: str | None = None
-
-    async def run(self, url: str) -> AuditResult:
-        self.last_url = url
-        if self._error is not None:
-            raise self._error
-        return self._result
-
-
-def make_audit_result() -> AuditResult:
-    return AuditResult(
-        overall_score=85.0,
-        accessibility=CategoryResult(category=AuditCategory.ACCESSIBILITY, score=90.0),
-        seo=CategoryResult(category=AuditCategory.SEO, score=85.0),
-        copy=CategoryResult(category=AuditCategory.COPY, score=80.0),
-    )
-
-
-class TestAuditFullEndpoint:
-    def test_malformed_url_returns_422(self, client):
-        response = client.post("/audit/full", json={"url": "not-a-url"})
-        assert response.status_code == 422
-
-    def test_full_audit_success(self, client, monkeypatch):
-        fake_orchestrator = _FakeOrchestrator(result=make_audit_result())
-        monkeypatch.setattr(main, "_orchestrator", fake_orchestrator)
-
-        response = client.post("/audit/full", json={"url": "https://example.com"})
-
-        assert response.status_code == 200
-        body = response.json()
-        assert body["overall_score"] == 85.0
-        assert body["accessibility"]["score"] == 90.0
-        assert body["seo"]["score"] == 85.0
-        assert body["copy"]["score"] == 80.0
-        # Pydantic's HttpUrl normalizes a bare domain to include a trailing slash.
-        assert fake_orchestrator.last_url == "https://example.com/"
-
-    def test_scrape_failure_returns_502(self, client, monkeypatch):
-        fake_orchestrator = _FakeOrchestrator(error=ScraperError("could not load page"))
-        monkeypatch.setattr(main, "_orchestrator", fake_orchestrator)
-
-        response = client.post("/audit/full", json={"url": "https://example.com"})
-
-        assert response.status_code == 502
-        assert "could not load page" in response.json()["detail"]
-
-    def test_unexpected_error_returns_500(self, client, monkeypatch):
-        fake_orchestrator = _FakeOrchestrator(error=RuntimeError("boom"))
-        monkeypatch.setattr(main, "_orchestrator", fake_orchestrator)
-
-        response = client.post("/audit/full", json={"url": "https://example.com"})
-
-        assert response.status_code == 500
-        assert "boom" in response.json()["detail"]
+    def test_oversized_body_is_refused(self, client, monkeypatch):
+        monkeypatch.setattr(main, "_MAX_BODY_BYTES", 100)
+        response = client.post("/report/pdf/full", content=b"x" * 200,
+                               headers={"content-type": "application/json"})
+        assert response.status_code == 413

@@ -899,6 +899,11 @@ class StructuredAuditReport(BaseModel):
     run_context: Optional[RunContext] = Field(
         default=None, description="Methodology: how, when, and under what conditions this ran."
     )
+    signature: Optional[str] = Field(
+        default=None,
+        description="HMAC-SHA256 over the rest of the report, set by the server when the job "
+        "finishes (report_signing.py). The PDF endpoint renders only reports that verify.",
+    )
 
 
 class StructuredPdfReportRequest(BaseModel):

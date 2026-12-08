@@ -9,6 +9,9 @@ import { formatDisplayUrl } from "@/lib/utils"
 import type { ReportJob, ReportJobStep, StepState } from "@/types/audit"
 
 const POLL_INTERVAL_MS = 1200
+// An audit normally takes about a minute; queued behind others it can take a
+// few. Past this, something is stuck and waiting longer won't help.
+const MAX_WAIT_MS = 8 * 60 * 1000
 
 /** Exported so the homepage's "Watch it audit, live" demo can reuse the exact
  *  same step labels/order instead of drifting out of sync with the real flow. */
@@ -67,29 +70,52 @@ export function AuditProgressPage() {
     if (!state) return
 
     let cancelled = false
+    // Polling stops for good once the job reaches a terminal state, the
+    // server no longer knows it, or it overruns MAX_WAIT_MS — a stuck job
+    // must not leave this page polling forever.
+    let stopped = false
+    const startedAt = Date.now()
+
+    function stop() {
+      stopped = true
+      clearInterval(interval)
+    }
 
     async function poll() {
+      if (stopped) return
+      if (Date.now() - startedAt > MAX_WAIT_MS) {
+        stop()
+        setPollError(
+          "This audit is taking far longer than expected, so it has been abandoned. Try again in a few minutes."
+        )
+        return
+      }
       try {
         const current = await getReportJob(state!.jobId)
         if (cancelled) return
         setJob(current)
+        setPollError(null)
 
-        if (current.status === "completed" && current.result && !navigatedRef.current) {
+        if (current.status === "failed") {
+          stop()
+        } else if (current.status === "completed" && current.result && !navigatedRef.current) {
+          stop()
           navigatedRef.current = true
           navigate("/results", { state: { report: current.result, url: state!.url } })
         }
       } catch (err) {
         if (cancelled) return
+        if (err instanceof ApiError && err.status === 404) stop()
+        // Anything else may be a blip (a cold start, a dropped connection):
+        // say so, and keep polling until the wait limit.
         setPollError(
           err instanceof ApiError ? err.message : "Lost connection to the AuditPilot API."
         )
       }
     }
 
+    const interval = setInterval(poll, POLL_INTERVAL_MS)
     poll()
-    const interval = setInterval(() => {
-      if (!navigatedRef.current) poll()
-    }, POLL_INTERVAL_MS)
 
     return () => {
       cancelled = true

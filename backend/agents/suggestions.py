@@ -36,6 +36,7 @@ import httpx
 
 from gemini_client import GeminiClient, GeminiClientError
 from models.schemas import CategoryResult, Recommendation, ScrapedPageData
+from url_safety import fetch_public
 
 logger = logging.getLogger(__name__)
 
@@ -149,7 +150,7 @@ async def _suggest_alt_text(
     if not srcs:
         return suggestions
 
-    client = http_client or httpx.AsyncClient(timeout=_IMAGE_FETCH_TIMEOUT, follow_redirects=True)
+    client = http_client or httpx.AsyncClient(timeout=_IMAGE_FETCH_TIMEOUT, follow_redirects=False)
     owns_client = http_client is None
     try:
         for src in srcs:
@@ -183,15 +184,16 @@ async def _suggest_alt_text(
 async def _fetch_image(client: httpx.AsyncClient, src: str) -> tuple[bytes, str]:
     """Fetches the real image bytes from its own src. Raises on anything that
     makes the result unsafe/unusable — caller treats any exception as
-    'skip this image', never as a reason to fail the whole enrichment pass."""
-    response = await client.get(src)
-    response.raise_for_status()
-    content_type = response.headers.get("content-type", "image/png").split(";")[0].strip()
+    'skip this image', never as a reason to fail the whole enrichment pass.
+
+    The src comes from the audited page, so it goes through the same SSRF
+    guard as the audit URL, on every redirect hop, with the size cap enforced
+    while reading rather than after buffering the whole body."""
+    body, content_type = await fetch_public(client, src, max_bytes=_MAX_IMAGE_BYTES)
+    content_type = content_type or "image/png"
     if not content_type.startswith("image/"):
         raise ValueError(f"not an image: content-type={content_type}")
-    if len(response.content) > _MAX_IMAGE_BYTES:
-        raise ValueError("image too large")
-    return response.content, content_type
+    return body, content_type
 
 
 def _apply_suggestions(
