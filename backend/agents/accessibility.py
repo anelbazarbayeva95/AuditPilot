@@ -18,6 +18,7 @@ it wraps `run_checks` output into a CategoryResult.
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any, Union
 
 from agents.base import BaseAgent
@@ -104,7 +105,9 @@ class AccessibilityAgent(BaseAgent):
 
         findings = _dedupe(findings)
         score, _ = score_with_explanation(findings)
-        return AccessibilityResult(score=score, findings=findings)
+        return AccessibilityResult(
+            score=score, findings=findings, hidden_elements_skipped=_count_hidden(page_data)
+        )
 
     # -- individual checks --------------------------------------------------
 
@@ -123,8 +126,12 @@ class AccessibilityAgent(BaseAgent):
 
     @staticmethod
     def _check_multiple_h1(page_data: ScrapedPageData) -> list[AccessibilityFinding]:
-        headings = [h for h in (normalize_page_text(t) for t in page_data.h1_tags) if h]
-        count = len(page_data.h1_tags)
+        # Only the <h1>s a screen reader actually encounters. Inactive carousel
+        # slides, closed menus and the like are in the HTML but not in the
+        # accessibility tree, so they don't compete for "the page's heading".
+        exposed = _exposed_h1s(page_data)
+        headings = [h for h in (normalize_page_text(t) for t in exposed) if h]
+        count = len(exposed)
         if count <= 1:
             return []
         preview = _h1_preview(headings)
@@ -144,7 +151,7 @@ class AccessibilityAgent(BaseAgent):
     @staticmethod
     def _check_missing_alt_text(page_data: ScrapedPageData) -> list[AccessibilityFinding]:
         findings = []
-        for image in page_data.images:
+        for image in _exposed(page_data.images):
             # `alt is None` means the attribute is absent entirely (bad).
             # `alt == ""` means alt="" is present, which is valid for
             # intentionally decorative images, so it is not flagged.
@@ -167,6 +174,8 @@ class AccessibilityAgent(BaseAgent):
     def _check_empty_buttons(page_data: ScrapedPageData) -> list[AccessibilityFinding]:
         findings = []
         for index, button in enumerate(page_data.buttons):
+            if button.hidden_from_at:
+                continue
             if not _has_no_accessible_name(button):
                 continue
             # Prefer the scraper's real computed CSS selector (handles
@@ -191,7 +200,7 @@ class AccessibilityAgent(BaseAgent):
     @staticmethod
     def _check_missing_labels(page_data: ScrapedPageData) -> list[AccessibilityFinding]:
         findings = []
-        for field in page_data.inputs:
+        for field in _exposed(page_data.inputs):
             if field.has_label:
                 continue
             identifier = field.name or field.id or field.type
@@ -201,6 +210,9 @@ class AccessibilityAgent(BaseAgent):
                     severity=Severity.MEDIUM,
                     message=f"Form field '{identifier}' ({field.type}) has no associated label.",
                     context=identifier,
+                    selector=field.selector,
+                    section=field.section,
+                    dom_excerpt=field.dom_excerpt,
                     wcag_criterion=WCAG_BY_CHECK[AccessibilityCheck.MISSING_LABEL],
                     accessible_name_computation=(
                         "no <label for>, no wrapping <label>, no aria-label, no aria-labelledby "
@@ -300,13 +312,49 @@ def _h1_preview(h1_tags: list[str]) -> str:
 def _summarize(result: AccessibilityResult) -> str:
     checks = len(AccessibilityCheck)
     if not result.findings:
-        return (
+        summary = (
             f"No issues found across the {pluralize(checks, 'automated check')} performed. "
             "See Methodology for what these checks do not cover."
         )
+    else:
+        summary = (
+            f"{pluralize(len(result.findings), 'accessibility issue')} found across the "
+            f"{pluralize(checks, 'automated check')} performed."
+        )
+    if result.hidden_elements_skipped:
+        summary += (
+            f" {pluralize(result.hidden_elements_skipped, 'element')} hidden from assistive "
+            "technology at audit time (such as closed menus or inactive slides) "
+            f"{'was' if result.hidden_elements_skipped == 1 else 'were'} not checked."
+        )
+    return summary
+
+
+def _exposed(elements: list) -> list:
+    """Elements a screen reader can reach. `hidden_from_at=None` (not computed,
+    e.g. an older payload) counts as exposed, which keeps the old behaviour."""
+    return [el for el in elements if not el.hidden_from_at]
+
+
+def _exposed_h1s(page_data: ScrapedPageData) -> list[str]:
+    """h1_tags minus hidden_h1_tags, as a multiset so repeated texts count right."""
+    hidden = Counter(page_data.hidden_h1_tags)
+    exposed = []
+    for text in page_data.h1_tags:
+        if hidden[text]:
+            hidden[text] -= 1
+        else:
+            exposed.append(text)
+    return exposed
+
+
+def _count_hidden(page_data: ScrapedPageData) -> int:
+    """How many checkable elements were skipped as hidden, for the summary."""
     return (
-        f"{pluralize(len(result.findings), 'accessibility issue')} found across the "
-        f"{pluralize(checks, 'automated check')} performed."
+        sum(1 for el in page_data.images if el.hidden_from_at)
+        + sum(1 for el in page_data.buttons if el.hidden_from_at)
+        + sum(1 for el in page_data.inputs if el.hidden_from_at)
+        + len(page_data.h1_tags) - len(_exposed_h1s(page_data))
     )
 
 

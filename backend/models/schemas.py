@@ -145,6 +145,13 @@ class ImageData(BaseModel):
         description="Nearest real landmark ancestor (Header/Navigation/Footer/Main content), "
         "or None if the element isn't inside one.",
     )
+    hidden_from_at: Optional[bool] = Field(
+        default=None,
+        description="True when the element is hidden from assistive technology at audit time "
+        "(not rendered, visibility:hidden, or inside aria-hidden=\"true\"/inert), so a screen "
+        "reader never encounters it. None means not computed (older payloads) and is treated "
+        "as exposed.",
+    )
 
 
 class ButtonData(BaseModel):
@@ -183,6 +190,13 @@ class ButtonData(BaseModel):
         description="Nearest real landmark ancestor (Header/Navigation/Footer/Main content), "
         "or None if the element isn't inside one.",
     )
+    hidden_from_at: Optional[bool] = Field(
+        default=None,
+        description="True when the element is hidden from assistive technology at audit time "
+        "(not rendered, visibility:hidden, or inside aria-hidden=\"true\"/inert), so a screen "
+        "reader never encounters it. None means not computed (older payloads) and is treated "
+        "as exposed.",
+    )
 
 
 class LinkData(BaseModel):
@@ -202,6 +216,25 @@ class InputData(BaseModel):
         description="Whether the field has an associated accessible name "
         "(label[for], wrapping <label>, aria-label, or aria-labelledby)."
     )
+    selector: Optional[str] = Field(
+        default=None,
+        description="CSS selector computed from real DOM structure, as for images and buttons.",
+    )
+    section: Optional[str] = Field(
+        default=None,
+        description="Nearest real landmark ancestor (Header/Navigation/Footer/Main content), "
+        "or None if the element isn't inside one.",
+    )
+    dom_excerpt: Optional[str] = Field(
+        default=None, description="Truncated real outerHTML of this element."
+    )
+    hidden_from_at: Optional[bool] = Field(
+        default=None,
+        description="True when the element is hidden from assistive technology at audit time "
+        "(not rendered, visibility:hidden, or inside aria-hidden=\"true\"/inert), so a screen "
+        "reader never encounters it. None means not computed (older payloads) and is treated "
+        "as exposed.",
+    )
 
 
 class ScrapedPageData(BaseModel):
@@ -216,7 +249,15 @@ class ScrapedPageData(BaseModel):
     )
     title: Optional[str] = None
     meta_description: Optional[str] = None
-    h1_tags: list[str] = Field(default_factory=list)
+    h1_tags: list[str] = Field(
+        default_factory=list,
+        description="Text of every <h1> in the HTML, hidden or not: what a crawler sees.",
+    )
+    hidden_h1_tags: list[str] = Field(
+        default_factory=list,
+        description="The subset of h1_tags hidden from assistive technology at audit time "
+        "(e.g. inactive carousel slides). A screen reader encounters h1_tags minus these.",
+    )
     h2_tags: list[str] = Field(default_factory=list)
     images: list[ImageData] = Field(default_factory=list)
     buttons: list[ButtonData] = Field(default_factory=list)
@@ -284,6 +325,12 @@ class AccessibilityResult(BaseModel):
 
     score: float = Field(ge=0, le=100)
     findings: list[AccessibilityFinding] = Field(default_factory=list)
+    hidden_elements_skipped: int = Field(
+        default=0,
+        description="Images, buttons, form fields and <h1>s not checked because they were "
+        "hidden from assistive technology at audit time. Stated in the summary, never dropped "
+        "silently.",
+    )
 
 
 # ---------------------------------------------------------------------------

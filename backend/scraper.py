@@ -105,6 +105,27 @@ _ELEMENT_HELPERS_SCRIPT = """
             if (title) return {name: title, source: 'title'};
             return {name: '', source: 'none'};
         },
+        // Hidden from assistive technology, using the same notion of hidden
+        // as axe-core: not rendered (display:none on it or an ancestor, a
+        // closed <details>, content-visibility:hidden), visibility:hidden,
+        // or inside aria-hidden="true" / inert. A screen reader never meets
+        // such an element, so the accessibility checks skip it. Off-screen
+        // "visually hidden" text and opacity:0 are NOT hidden: screen
+        // readers still read both.
+        hiddenFromAT(el) {
+            if (el.closest('[aria-hidden="true"], [inert]')) return true;
+            if (typeof el.checkVisibility === 'function') {
+                return !el.checkVisibility({
+                    contentVisibilityAuto: false,
+                    visibilityProperty: true,
+                    checkVisibilityCSS: true,
+                });
+            }
+            for (let node = el; node; node = node.parentElement) {
+                if (getComputedStyle(node).display === 'none') return true;
+            }
+            return getComputedStyle(el).visibility === 'hidden';
+        },
         computeSection(el) {
             const landmark = el.closest(
                 'header, nav, footer, main, [role="banner"], [role="navigation"], '
@@ -212,9 +233,15 @@ async def _extract_page_data(
     if meta_el is not None:
         meta_description = await meta_el.get_attribute("content")
 
-    h1_tags = await page.eval_on_selector_all(
-        "h1", "els => els.map(e => window.__auditpilot__.visibleText(e)).filter(Boolean)"
+    raw_h1s = await page.eval_on_selector_all(
+        "h1",
+        """els => els.map(e => ({
+            text: window.__auditpilot__.visibleText(e),
+            hidden: window.__auditpilot__.hiddenFromAT(e),
+        })).filter(h => h.text)""",
     )
+    h1_tags = [h["text"] for h in raw_h1s]
+    hidden_h1_tags = [h["text"] for h in raw_h1s if h["hidden"]]
     h2_tags = await page.eval_on_selector_all(
         "h2", "els => els.map(e => window.__auditpilot__.visibleText(e)).filter(Boolean)"
     )
@@ -233,6 +260,7 @@ async def _extract_page_data(
             selector: window.__auditpilot__.computeSelector(e),
             section: window.__auditpilot__.computeSection(e),
             dom_excerpt: window.__auditpilot__.domExcerpt(e),
+            hidden_from_at: window.__auditpilot__.hiddenFromAT(e),
         }))""",
     )
     images = [
@@ -244,6 +272,7 @@ async def _extract_page_data(
             selector=img["selector"],
             section=img["section"],
             dom_excerpt=img.get("dom_excerpt"),
+            hidden_from_at=img.get("hidden_from_at"),
         )
         for img in raw_images
         if img["src"]
@@ -269,6 +298,7 @@ async def _extract_page_data(
                 selector: window.__auditpilot__.computeSelector(e),
                 section: window.__auditpilot__.computeSection(e),
                 dom_excerpt: window.__auditpilot__.domExcerpt(e),
+                hidden_from_at: window.__auditpilot__.hiddenFromAT(e),
             };
         })""",
     )
@@ -283,6 +313,7 @@ async def _extract_page_data(
             accessible_name=b.get("accessible_name"),
             name_source=b.get("name_source"),
             dom_excerpt=b.get("dom_excerpt"),
+            hidden_from_at=b.get("hidden_from_at"),
         )
         for b in raw_buttons
     ]
@@ -314,11 +345,29 @@ async def _extract_page_data(
             if (!hasLabel && ariaLabel) hasLabel = true;
             const ariaLabelledby = (e.getAttribute('aria-labelledby') || '').trim();
             if (!hasLabel && ariaLabelledby) hasLabel = true;
-            return {type, id, name: e.getAttribute('name'), has_label: hasLabel};
+            return {
+                type,
+                id,
+                name: e.getAttribute('name'),
+                has_label: hasLabel,
+                selector: window.__auditpilot__.computeSelector(e),
+                section: window.__auditpilot__.computeSection(e),
+                dom_excerpt: window.__auditpilot__.domExcerpt(e),
+                hidden_from_at: window.__auditpilot__.hiddenFromAT(e),
+            };
         })""",
     )
     inputs = [
-        InputData(type=inp["type"], id=inp["id"], name=inp["name"], has_label=inp["has_label"])
+        InputData(
+            type=inp["type"],
+            id=inp["id"],
+            name=inp["name"],
+            has_label=inp["has_label"],
+            selector=inp.get("selector"),
+            section=inp.get("section"),
+            dom_excerpt=inp.get("dom_excerpt"),
+            hidden_from_at=inp.get("hidden_from_at"),
+        )
         for inp in raw_inputs
     ]
 
@@ -340,6 +389,7 @@ async def _extract_page_data(
         title=title or None,
         meta_description=meta_description or None,
         h1_tags=h1_tags,
+        hidden_h1_tags=hidden_h1_tags,
         h2_tags=h2_tags,
         images=images,
         buttons=buttons,
