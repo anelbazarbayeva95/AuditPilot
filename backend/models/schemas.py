@@ -565,6 +565,24 @@ class VisualInsight(BaseModel):
     )
 
 
+class ElementBox(BaseModel):
+    """Where one flagged element sat in the viewport screenshot.
+
+    Measured in the browser at capture time, keyed by the same computed
+    selector the scraper attaches to findings, so the dashboard and the PDF can
+    outline the element on the real capture instead of describing its location.
+    Coordinates are fractions (0-1) of the viewport, so they hold at any display
+    size. Only elements actually visible above the fold get one: a finding
+    without a box is simply not drawn, never placed approximately.
+    """
+
+    selector: str
+    left: float = Field(ge=0, le=1)
+    top: float = Field(ge=0, le=1)
+    width: float = Field(gt=0, le=1)
+    height: float = Field(gt=0, le=1)
+
+
 class ScreenshotQuality(BaseModel):
     """Whether a captured screenshot is actually usable as visual evidence.
 
@@ -894,6 +912,11 @@ class StructuredAuditReport(BaseModel):
     )
     screenshot_viewport_base64: Optional[str] = Field(
         default=None, description="Above-the-fold viewport screenshot PNG, base64-encoded."
+    )
+    element_boxes: list[ElementBox] = Field(
+        default_factory=list,
+        description="Viewport-screenshot positions of flagged elements that were visible above "
+        "the fold, keyed by Recommendation.selector. Empty when the capture was degraded.",
     )
     screenshot_quality: Optional[ScreenshotQuality] = Field(
         default=None,

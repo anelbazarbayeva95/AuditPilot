@@ -12,6 +12,7 @@ from models.schemas import (
     AuditCategory,
     AuditResult,
     CategoryResult,
+    ElementBox,
     Recommendation,
     ScoreStatus,
     ScreenshotQuality,
@@ -238,3 +239,41 @@ class TestActionPlanConsolidation:
         assert "main.css" in action.description
         assert action.estimated_saving is not None
         assert "1,240 ms" in action.estimated_saving
+
+
+class TestElementBoxes:
+    """Boxes are drawn only for elements a finding names, on a usable capture."""
+
+    def boxed_inputs(self, quality=None):
+        audit = make_audit_result()
+        flagged = audit.accessibility.recommendations[0]
+        flagged.selector = "header > button:nth-of-type(2)"
+        screenshots = PageScreenshots(
+            full_page_png=b"f", viewport_png=b"v", quality=quality,
+            element_boxes=[
+                ElementBox(selector="header > button:nth-of-type(2)",
+                           left=0.8, top=0.02, width=0.03, height=0.04),
+                ElementBox(selector="header > button:nth-of-type(2)",
+                           left=0.1, top=0.1, width=0.1, height=0.1),
+                ElementBox(selector="main > img", left=0.1, top=0.3, width=0.5, height=0.4),
+            ],
+        )
+        return audit, screenshots
+
+    def test_only_boxes_for_flagged_selectors_are_kept(self):
+        audit, screenshots = self.boxed_inputs()
+        report = combine_report(audit, make_performance(), make_visual(), screenshots)
+
+        assert [b.selector for b in report.element_boxes] == ["header > button:nth-of-type(2)"]
+        assert report.element_boxes[0].left == 0.8  # the first measurement wins
+
+    def test_degraded_capture_gets_no_boxes(self):
+        audit, screenshots = self.boxed_inputs(quality=degraded_quality())
+        visual = insufficient_evidence_result(degraded_quality())
+        report = combine_report(audit, make_performance(), visual, screenshots)
+
+        assert report.element_boxes == []
+
+    def test_box_coordinates_must_be_fractions(self):
+        with pytest.raises(ValueError):
+            ElementBox(selector="img", left=0.1, top=0.1, width=640, height=0.2)

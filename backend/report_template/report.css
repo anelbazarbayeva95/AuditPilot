@@ -315,6 +315,18 @@ td.num { font-variant-numeric: tabular-nums; }
   background: var(--panel); border-radius: 4pt; padding: 6pt 8pt 4pt; margin: 4pt 0 6pt;
 }
 .evidence .label { color: var(--measured); }
+.evidence.located { display: flow-root; min-height: 118pt; }
+.locator { float: right; margin: 0 0 4pt 10pt; width: 150pt; }
+.locator-window {
+  position: relative; width: 150pt; height: 96pt; overflow: hidden;
+  border: 0.75pt solid var(--border); border-radius: 4pt; background: var(--card);
+}
+.locator-window img { position: absolute; max-width: none; height: auto; }
+.locator-mark {
+  position: absolute; border: 1.75pt solid var(--sev-critical); border-radius: 3pt;
+  box-shadow: 0 0 0 2.5pt rgba(255, 255, 255, 0.85), 0 0 0 600pt rgba(22, 24, 29, 0.28);
+}
+.locator figcaption { font-size: 6.6pt; color: var(--muted); margin-top: 3pt; text-align: right; }
 .evidence-row { margin: 0 0 3pt; line-height: 1.35; }
 .region {
   font-size: 6.6pt; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);

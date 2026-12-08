@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Check, Copy, ExternalLink, X } from "lucide-react"
 
+import { ElementLocator } from "@/components/audit/ElementLocator"
 import { Badge } from "@/components/ui/badge"
 import {
   buildIssueCardContent,
@@ -12,6 +13,7 @@ import {
   occurrenceElement,
   WCAG_REFERENCE_BY_TITLE,
 } from "@/lib/issueText"
+import type { PageCapture } from "@/lib/capture"
 import type { Recommendation, Severity } from "@/types/audit"
 
 const FOCUSABLE_SELECTOR =
@@ -36,6 +38,7 @@ export function FindingDrawer({
   pageUrl,
   reviewed,
   categoryLabel,
+  capture,
   onToggleReviewed,
   onClose,
 }: {
@@ -46,6 +49,8 @@ export function FindingDrawer({
   reviewed: boolean
   /** e.g. "Accessibility" or "SEO" — which category this finding came from. */
   categoryLabel: string
+  /** The viewport capture, for outlining the element; null if unusable. */
+  capture?: PageCapture | null
   onToggleReviewed: () => void
   onClose: () => void
 }) {
@@ -74,6 +79,7 @@ export function FindingDrawer({
   const selector = active.selector
   const aiSuggestion = active.ai_suggestion
   const currentState = CURRENT_STATE_BY_TITLE[legacyTitleKey(title)]
+  const box = selector ? capture?.boxes.get(selector) : undefined
 
   useEffect(() => {
     previousFocusRef.current = document.activeElement as HTMLElement | null
@@ -208,6 +214,24 @@ export function FindingDrawer({
             <p className="mt-1.5 text-[15px] leading-relaxed text-foreground/80">{whyItMatters}</p>
           </section>
 
+          {capture && selector && (
+            <section>
+              <h3 className="text-[11px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
+                On the page
+              </h3>
+              <div className="mt-2">
+                {box ? (
+                  <ElementLocator capture={capture} box={box} />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Not found in the above-the-fold capture — it is further down the page, or was
+                    not visible when the screenshot was taken.
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
+
           <section>
             <h3 className="text-[11px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">Evidence</h3>
             <div className="mt-2 flex flex-col gap-2.5 rounded-xl border bg-secondary/30 p-3.5 text-sm">
@@ -326,11 +350,12 @@ export function FindingDrawer({
           )}
         </div>
 
-        <div className="sticky bottom-0 flex flex-col gap-2 border-t bg-card p-6 sm:flex-row">
+        {/* Two rows of two: four pill buttons in one row overflowed the 500px drawer. */}
+        <div className="sticky bottom-0 grid grid-cols-2 gap-2 border-t bg-card px-6 py-4">
           <button
             type="button"
             onClick={handleCopyFix}
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            className="flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             {copiedFix ? <Check className="size-4" /> : <Copy className="size-4" />}
             {copiedFix ? "Copied" : "Copy fix"}
@@ -338,7 +363,7 @@ export function FindingDrawer({
           <button
             type="button"
             onClick={() => window.open(pageUrl, "_blank", "noopener,noreferrer")}
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border px-4 text-sm font-semibold text-foreground/80 transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            className="flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm font-semibold text-foreground/80 transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <ExternalLink className="size-4" />
             Open page
@@ -347,7 +372,7 @@ export function FindingDrawer({
             <button
               type="button"
               onClick={handleCopySelector}
-              className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold text-muted-foreground transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:flex-none"
+              className="flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-semibold text-muted-foreground transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               {copiedSelector ? <Check className="size-4" /> : <Copy className="size-4" />}
               {copiedSelector ? "Copied" : "Copy selector"}
@@ -356,7 +381,7 @@ export function FindingDrawer({
           <button
             type="button"
             onClick={onToggleReviewed}
-            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold text-muted-foreground transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:flex-none"
+            className="flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-semibold text-muted-foreground transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <Check className="size-4" />
             {reviewed ? "Reviewed" : "Mark as reviewed"}

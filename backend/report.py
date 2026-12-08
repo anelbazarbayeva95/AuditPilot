@@ -17,6 +17,7 @@ from models.schemas import (
     AuditCategory,
     AuditResult,
     CategoryResult,
+    ElementBox,
     Recommendation,
     ReportSummary,
     ScoreStatus,
@@ -111,7 +112,28 @@ def combine_report(
         screenshot_full_page_base64=_b64(screenshots.full_page_png) if screenshots else None,
         screenshot_viewport_base64=_b64(screenshots.viewport_png) if screenshots else None,
         screenshot_quality=screenshots.quality if screenshots else None,
+        element_boxes=_boxes_for_findings(screenshots, recommendations),
     )
+
+
+def _boxes_for_findings(
+    screenshots: Optional[PageScreenshots], recommendations: list[Recommendation]
+) -> list[ElementBox]:
+    """Keep the measured boxes a finding actually refers to, one per selector.
+
+    A degraded capture contributes none: outlining an element on a screenshot
+    that doesn't show the page would be drawing on the wrong picture.
+    """
+    if screenshots is None or (screenshots.quality and screenshots.quality.is_degraded):
+        return []
+    wanted = {rec.selector for rec in recommendations if rec.selector}
+    seen: set[str] = set()
+    kept = []
+    for box in screenshots.element_boxes:
+        if box.selector in wanted and box.selector not in seen:
+            seen.add(box.selector)
+            kept.append(box)
+    return kept
 
 
 def _weighted_overall(

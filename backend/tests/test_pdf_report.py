@@ -26,6 +26,7 @@ from models.schemas import (
     ConfidenceLevel,
     CoverageMethod,
     DetectionMethod,
+    ElementBox,
     EffortLevel,
     Evidence,
     ImpactLevel,
@@ -529,3 +530,40 @@ class TestScorePresentation:
         cover = visible_text(html[:html.index('id="summary"')])
 
         assert "Visual Withheld" in cover
+
+
+class TestElementLocation:
+    """A finding is outlined on the capture only where its element was measured."""
+
+    def located_report(self, **overrides) -> StructuredAuditReport:
+        report = make_structured_report(screenshot_viewport_base64=TINY_PNG, **overrides)
+        report.element_boxes = [ElementBox(
+            selector="section > div:nth-of-type(1) > button",
+            left=0.9, top=0.02, width=0.03, height=0.04,
+        )]
+        return report
+
+    def test_finding_with_a_measured_box_gets_a_locator(self):
+        text = category_text(self.located_report(), "accessibility")
+
+        assert "Shown on the captured page" in text
+
+    def test_findings_without_a_box_get_none(self):
+        assert "captured page" not in category_text(self.located_report(), "copy")
+        assert "captured page" not in category_text(make_structured_report(
+            screenshot_viewport_base64=TINY_PNG), "accessibility")
+
+    def test_degraded_capture_is_never_drawn_on(self):
+        report = self.located_report(screenshot_quality=ScreenshotQuality(
+            status="degraded", reason="The page did not finish rendering before capture."))
+
+        assert "Shown on the captured page" not in render(report)
+
+    def test_locator_window_stays_inside_the_capture(self):
+        context = build_report_context("https://example.com", self.located_report())
+        finding = next(f for f in context["sections"][0]["findings"] if f["location"])
+        loc = finding["location"]
+
+        # Clamped at the right-hand edge rather than centred past it.
+        assert loc["image_x"] == -(loc["image_w"] - 150.0)
+        assert 0 <= loc["mark_x"] <= 150.0
