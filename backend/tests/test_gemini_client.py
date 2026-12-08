@@ -1,5 +1,5 @@
 """
-Unit tests for GeminiClient (Milestone 4).
+Unit tests for GeminiClient.
 
 No network access or real API key is used — these tests only verify the
 lazy-initialization contract (construction never requires an API key; it's

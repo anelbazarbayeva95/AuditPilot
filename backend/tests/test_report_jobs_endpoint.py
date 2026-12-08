@@ -1,4 +1,4 @@
-"""Tests for POST /report/jobs and GET /report/jobs/{id} (Milestone 10)."""
+"""Tests for POST /report/jobs and GET /report/jobs/{id}."""
 
 from __future__ import annotations
 

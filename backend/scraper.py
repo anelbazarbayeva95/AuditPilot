@@ -1,11 +1,10 @@
 """
-Website scraper (Milestone 1).
+Website scraper.
 
 Uses Playwright (headless Chromium) to render a target URL and extract
 structured page data: title, meta description, headings, images, buttons,
-and links. This module is intentionally standalone (no Gemini, no agents)
-so it can be exercised directly via POST /audit and later reused by the
-orchestrator as shared context for the analysis agents.
+and links. This module is intentionally standalone (no Gemini, no agents): it
+renders the page once, and every analysis agent reads the result.
 """
 
 from __future__ import annotations

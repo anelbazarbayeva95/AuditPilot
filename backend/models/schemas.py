@@ -7,12 +7,22 @@ the orchestrator, and the individual agents. No business logic here.
 
 from __future__ import annotations
 
+import warnings
 from collections import Counter
 from datetime import datetime
 from enum import Enum
 from typing import Optional
 
 from pydantic import BaseModel, Field, HttpUrl
+
+# `copy` is a category name in the public JSON contract, and BaseModel.copy()
+# is a deprecated v1 method nobody here calls; renaming the field would break
+# every client for a warning. Filter exactly that one.
+warnings.filterwarnings(
+    "ignore",
+    message=r'Field name "copy" in "\w+" shadows an attribute in parent "BaseModel"',
+    category=UserWarning,
+)
 
 
 class AuditCategory(str, Enum):
@@ -112,13 +122,13 @@ class AuditRequest(BaseModel):
 
 
 class ScrapeRequest(BaseModel):
-    """Incoming request to scrape a single URL (POST /audit, Milestone 1)."""
+    """Incoming request to audit a single URL (POST /report/jobs)."""
 
     url: HttpUrl
 
 
 # ---------------------------------------------------------------------------
-# Scraped page data (Milestone 1: Playwright scraping)
+# Scraped page data (Playwright scraping)
 # ---------------------------------------------------------------------------
 
 class ImageData(BaseModel):
@@ -301,7 +311,7 @@ class ScrapedPageData(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Accessibility agent (Milestone 2)
+# Accessibility agent
 # ---------------------------------------------------------------------------
 
 class AccessibilityCheck(str, Enum):
@@ -365,7 +375,7 @@ class AccessibilityResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# SEO agent (Milestone 3)
+# SEO agent
 # ---------------------------------------------------------------------------
 
 class SEOCheck(str, Enum):
@@ -410,7 +420,7 @@ class SEOResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Copy agent (Milestone 4 — Gemini-powered)
+# Copy agent (Gemini-powered)
 # ---------------------------------------------------------------------------
 
 class CopyDimension(str, Enum):
@@ -462,7 +472,7 @@ class CopyResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Performance agent (Milestone 7 — Lighthouse)
+# Performance agent (Lighthouse)
 # ---------------------------------------------------------------------------
 
 class PerformanceCheck(str, Enum):
@@ -542,7 +552,7 @@ class PerformanceResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Visual agent (Milestone 11 — Gemini vision analysis of screenshots)
+# Visual agent (Gemini vision analysis of screenshots)
 # ---------------------------------------------------------------------------
 
 class VisualDimension(str, Enum):
@@ -776,18 +786,15 @@ class CategoryResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Orchestrator (Milestone 5)
+# Rule-based and copy results, combined
 # ---------------------------------------------------------------------------
 
 class AuditResult(BaseModel):
-    """Aggregated output of AuditOrchestrator.run(): one result per agent, plus an overall score.
+    """The rule-based and copy results for one page, before Performance and Visual join them.
 
-    Note: the `copy` field name intentionally matches the spec's output shape
-    ({overall_score, accessibility, seo, copy}). It shadows BaseModel's
-    deprecated `.copy()` (Pydantic v1-era; superseded by `.model_copy()` in
-    v2), which Pydantic flags with a harmless UserWarning at class-definition
-    time. Field access always resolves to this field's value, not the
-    deprecated method, so `result.copy.score` etc. behaves as expected.
+    The `copy` field shadows BaseModel's deprecated v1 `.copy()` (superseded by
+    `.model_copy()`); field access resolves to the field, and the warning that
+    Pydantic raises about it is filtered at the top of this module.
     """
 
     overall_score: Optional[float] = Field(
@@ -798,32 +805,8 @@ class AuditResult(BaseModel):
     copy: CategoryResult
 
 
-class PdfReportRequest(BaseModel):
-    """Request body for POST /report/pdf (Milestone 8).
-
-    Accepts an already-computed AuditResult (e.g. from POST /audit/full) so
-    the PDF is built from real data without re-running the audit. Performance
-    is passed separately since PerformanceAgent isn't wired into
-    AuditOrchestrator/AuditResult yet.
-
-    Superseded by StructuredPdfReportRequest (POST /report/pdf/full) for the
-    current job-based flow, where the frontend already has one combined
-    StructuredAuditReport instead of a bare AuditResult + separate
-    performance/visual results. Kept as-is so its existing callers/tests
-    keep working.
-    """
-
-    url: HttpUrl
-    result: AuditResult
-    performance: Optional[CategoryResult] = None
-    visual: Optional[CategoryResult] = None
-    screenshot_viewport_base64: Optional[str] = Field(
-        default=None, description="Above-the-fold screenshot PNG, base64-encoded, embedded in the Visual section."
-    )
-
-
 # ---------------------------------------------------------------------------
-# Structured report (Milestone 9 — combines all four agents)
+# Structured report (combines all five agents)
 # ---------------------------------------------------------------------------
 
 class RunContext(BaseModel):
@@ -884,7 +867,7 @@ class StructuredAuditReport(BaseModel):
     prioritized issue list and the action-item list, since each entry already
     names the problem (title/description) and its fix.
 
-    `screenshot_*_base64` (Milestone 11) are the raw PNGs VisualAgent analyzed,
+    `screenshot_*_base64` are the raw PNGs VisualAgent analyzed,
     base64-encoded so the frontend can render them directly without a
     separate file-serving endpoint. Both are None if screenshot capture
     failed (VisualAgent's failure is isolated like every other agent's).
@@ -948,7 +931,7 @@ class StructuredPdfReportRequest(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Background report jobs (Milestone 10 — real polling-based progress)
+# Background report jobs (real polling-based progress)
 # ---------------------------------------------------------------------------
 
 class ReportJob(BaseModel):

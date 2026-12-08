@@ -1,5 +1,5 @@
 """
-Screenshot capture (Milestone 11) via Playwright.
+Screenshot capture via Playwright.
 
 Captures two PNGs from a single page load: the full page (for layout/visual
 hierarchy/contrast analysis) and just the viewport — "above the fold",

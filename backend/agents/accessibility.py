@@ -1,5 +1,5 @@
 """
-Accessibility agent (Milestone 2 — first real agent).
+Accessibility agent (first real agent).
 
 Runs a set of static, rule-based accessibility checks against scraped page
 data (no Gemini yet — that layer is added later to turn findings into

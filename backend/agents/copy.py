@@ -1,5 +1,5 @@
 """
-Copy / messaging quality agent (Milestone 4 — first Gemini-powered agent).
+Copy / messaging quality agent (first Gemini-powered agent).
 
 Unlike the accessibility/SEO agents (static rule checks), this agent sends
 scraped page copy to Gemini and asks it to holistically evaluate five

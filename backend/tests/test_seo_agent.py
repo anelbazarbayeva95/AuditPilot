@@ -1,5 +1,5 @@
 """
-Unit tests for SEOAgent (Milestone 3).
+Unit tests for SEOAgent.
 
 Covers each rule in isolation (title exists, meta description exists,
 single h1, Open Graph tags, image alt text), a clean page with no findings,

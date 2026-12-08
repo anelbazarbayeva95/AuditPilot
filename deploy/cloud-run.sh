@@ -86,6 +86,8 @@ fi
 #   --cpu 2 --memory 4Gi   One audit runs up to three Chromium processes at once.
 #   MAX_CONCURRENT_AUDITS  Further audits queue as "pending" instead of
 #                          running the single instance out of memory.
+#   MAX_CONCURRENT_PDFS    Each PDF export launches its own headless browser;
+#                          one at a time leaves headroom next to a running audit.
 #   gen2                   Full Linux environment; Chromium is happier there.
 # ALLOWED_ORIGINS contains commas, so the env var list uses "@" as its
 # separator (the ^@^ prefix is gcloud's syntax for that).
@@ -100,7 +102,7 @@ gcloud run deploy "$SERVICE" \
   --min-instances 0 \
   --max-instances 1 \
   --timeout 300 \
-  --set-env-vars "^@^ALLOWED_ORIGINS=${ALLOWED_ORIGINS}@MAX_CONCURRENT_AUDITS=1" \
+  --set-env-vars "^@^ALLOWED_ORIGINS=${ALLOWED_ORIGINS}@MAX_CONCURRENT_AUDITS=1@MAX_CONCURRENT_PDFS=1" \
   --set-secrets "$SECRETS" \
   --quiet
 

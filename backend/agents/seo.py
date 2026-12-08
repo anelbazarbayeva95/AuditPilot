@@ -1,8 +1,9 @@
 """
-SEO agent (Milestone 3).
+SEO agent.
 
-Runs a set of static, rule-based SEO checks against scraped page data (no
-Gemini yet — that layer turns findings into richer recommendations later).
+Runs a set of static, rule-based SEO checks against scraped page data. No
+model is involved; agents/suggestions.py may later attach an AI-suggested
+title to a finding, always labelled as a suggestion.
 Checks implemented:
 
   - page <title> exists

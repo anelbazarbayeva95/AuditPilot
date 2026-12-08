@@ -254,7 +254,7 @@ export interface RunContext {
  * Combined report from all five agents (POST /report, and the `result` field
  * of a completed ReportJob). This is what the Results Dashboard renders.
  *
- * `screenshot_*_base64` (Milestone 11) are the PNGs VisualAgent analyzed,
+ * `screenshot_*_base64` are the PNGs VisualAgent analyzed,
  * base64-encoded — render as `data:image/png;base64,${...}`. Both are null
  * if screenshot capture failed (isolated like any other agent failure).
  */

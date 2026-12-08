@@ -16,7 +16,7 @@ exception anywhere in the pipeline fails the job instead of leaving it
 Each agent's progress flips to completed/failed the instant *that* agent's
 own `await` resolves — since they all run concurrently under one
 `asyncio.gather`, this reflects real completion order, not a simulated
-countdown. "visual" (Milestone 11) covers both screenshot capture and the
+countdown. "visual" covers both screenshot capture and the
 Gemini vision call as one step, since a visitor only cares whether visual
 analysis is done, not that it's internally a two-stage process.
 """

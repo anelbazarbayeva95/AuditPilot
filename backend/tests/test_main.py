@@ -1,9 +1,8 @@
 """
 Unit tests for the FastAPI routes in main.py.
 
-`/audit` (scraping) and `/audit/full` (multi-agent) both depend on Playwright
-and/or Gemini reaching the network, so these tests monkeypatch the module-
-level scraper/orchestrator hooks with fakes — no browser or API key needed.
+Health, rate limiting, queue limits and request-size limits — the parts of
+the HTTP surface that don't need a browser or an API key.
 """
 
 from __future__ import annotations

@@ -5,7 +5,7 @@ import { FindingCard } from "@/components/audit/FindingCard"
 import { FindingDrawer } from "@/components/audit/FindingDrawer"
 import { UnavailablePanel } from "@/components/audit/UnavailablePanel"
 import { Card, CardContent } from "@/components/ui/card"
-import { compactSeverityLabel, describeUnavailable, groupFindingsByTitle } from "@/lib/issueText"
+import { compactSeverityLabel, describeUnavailable, findingGroupAnchorId, groupFindingsByTitle } from "@/lib/issueText"
 import type { PageCapture } from "@/lib/capture"
 import { cn } from "@/lib/utils"
 import type { AuditCategory, CategoryResult, Severity } from "@/types/audit"
@@ -16,13 +16,6 @@ type SeverityFilter = "all" | Severity
 // giving it a filter chip would always read 0 and add clutter, so it's left
 // out here rather than guessed at.
 const FILTER_SEVERITIES: Severity[] = ["critical", "high", "medium", "low"]
-
-/** Turns a finding-group title into a stable DOM id the right-rail "in this
- * section" nav can scroll to — namespaced per category so e.g. Accessibility
- * and SEO groups never collide. */
-export function findingGroupAnchorId(categoryId: string, title: string): string {
-  return `${categoryId}-group-${title.toLowerCase().replace(/\s+/g, "-")}`
-}
 
 /**
  * Findings list following the Report list -> Open finding -> Review evidence

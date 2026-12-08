@@ -1,5 +1,5 @@
 """
-Unit tests for VisualAgent (Milestone 11).
+Unit tests for VisualAgent.
 
 Uses a FakeGeminiClient so these tests never touch the network, a real
 GEMINI_API_KEY, or a real Playwright browser — they verify image/prompt

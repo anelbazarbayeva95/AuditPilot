@@ -1,5 +1,5 @@
 """
-Gemini client wrapper (Milestone 4).
+Gemini client wrapper.
 
 Thin, dependency-injectable wrapper around the `google-genai` SDK — the
 current, actively supported Google GenAI Python SDK (`pip install

@@ -249,9 +249,10 @@ class TestBoundedStore:
             ids.append(manager.create_job(f"https://example.com/{i}"))
             await wait_for_completion(manager, ids[-1])
             await asyncio.sleep(0.01)
-        manager.create_job("https://example.com/next")  # triggers eviction
+        latest = manager.create_job("https://example.com/next")  # triggers eviction
         assert manager.get_job(ids[0]) is None
         assert manager.get_job(ids[2]) is not None
+        await wait_for_completion(manager, latest)  # don't leave it running past the test
 
 
 class TestNeverStuckRunning:

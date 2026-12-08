@@ -1,4 +1,4 @@
-"""Tests for Milestone 9 report combining (report.py), + Milestone 11 visual/screenshot wiring."""
+"""Tests for report combining (report.py): scores, weights, screenshots, action plan."""
 
 from __future__ import annotations
 
@@ -106,7 +106,7 @@ def test_overall_score_excludes_failed_performance_and_says_so():
 
 
 def test_visual_defaults_to_not_run_when_omitted():
-    """Pre-Milestone-11 callers that only pass (audit_result, performance) still work."""
+    """Callers that only pass (audit_result, performance) still get a complete report."""
     report = combine_report(make_audit_result(), make_performance())
     assert report.visual.score is None
     assert report.visual.summary == "Not run"
