@@ -1,5 +1,5 @@
 """
-Unit tests for CopyAgent (Milestone 4).
+Unit tests for CopyAgent.
 
 Uses a FakeGeminiClient so these tests never touch the network or require a
 real GEMINI_API_KEY — they verify prompt wiring, response parsing (including

@@ -52,8 +52,8 @@ def combine_report(
 ) -> StructuredAuditReport:
     """Pure combining logic — unit testable without running any agent.
 
-    `visual`/`screenshots` default to "not run" so existing 2-arg callers
-    (pre-Milestone 11) keep working.
+    `visual`/`screenshots` default to "not run", for callers that only have
+    the rule-based results.
     """
     visual = visual or CategoryResult(
         category=AuditCategory.VISUAL,

@@ -1,5 +1,5 @@
 """
-Unit tests for AccessibilityAgent (Milestone 2).
+Unit tests for AccessibilityAgent.
 
 Covers each rule in isolation (missing alt text, multiple h1, empty buttons,
 missing labels, missing page title), a clean page with no findings, the
@@ -82,7 +82,7 @@ class TestMultipleH1:
 
     def test_zero_h1_not_flagged_by_this_check(self, agent):
         # This agent only checks for *multiple* h1s, not zero — a missing
-        # h1 is out of scope for Milestone 2.
+        # h1 is out of scope for this check.
         result = agent.run_checks(make_page(h1_tags=[]))
         checks = [f.check for f in result.findings]
         assert AccessibilityCheck.MULTIPLE_H1 not in checks

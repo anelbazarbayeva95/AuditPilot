@@ -1,4 +1,4 @@
-"""Unit tests for PerformanceAgent (Milestone 7). No real Lighthouse/Chrome needed."""
+"""Unit tests for PerformanceAgent. No real Lighthouse/Chrome needed."""
 
 from __future__ import annotations
 

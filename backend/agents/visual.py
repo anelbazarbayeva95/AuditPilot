@@ -1,5 +1,5 @@
 """
-Visual / screenshot analysis agent (Milestone 11 — second Gemini-powered agent).
+Visual / screenshot analysis agent (second Gemini-powered agent).
 
 Like CopyAgent, this agent doesn't run rule-based checks itself — it sends
 the page's screenshots to Gemini's multimodal vision model and asks it to

@@ -566,3 +566,10 @@ export function describeUnavailable(
     : summary
   return { explanation, technicalDetail }
 }
+
+/** Turns a finding-group title into a stable DOM id the right-rail "in this
+ * section" nav can scroll to — namespaced per category so e.g. Accessibility
+ * and SEO groups never collide. */
+export function findingGroupAnchorId(categoryId: string, title: string): string {
+  return `${categoryId}-group-${title.toLowerCase().replace(/\s+/g, "-")}`
+}

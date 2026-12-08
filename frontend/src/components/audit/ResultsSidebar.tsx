@@ -67,7 +67,7 @@ export function ResultsSidebar({
       <div className="mb-1.5 px-1 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase md:mb-3">
         Report
       </div>
-      <nav className="flex flex-row gap-1 overflow-x-auto md:flex-col md:overflow-visible">
+      <nav aria-label="Report sections" className="flex flex-row gap-1 overflow-x-auto md:flex-col md:overflow-visible">
         {SECTION_ORDER.map(({ id, label, scoreKey }) => {
           const isActive = active === id
           const score = scoreKey ? (report.summary.category_scores[scoreKey] ?? null) : null
@@ -77,7 +77,8 @@ export function ResultsSidebar({
               key={id}
               type="button"
               onClick={() => onSelect(id)}
-              className={`flex shrink-0 items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-[13px] transition-colors hover:bg-secondary ${
+              aria-current={isActive ? "page" : undefined}
+              className={`flex shrink-0 items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-[13px] transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 isActive ? "bg-secondary font-semibold text-foreground" : "text-foreground/70"
               }`}
             >
