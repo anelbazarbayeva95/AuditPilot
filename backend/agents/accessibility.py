@@ -185,7 +185,9 @@ class AccessibilityAgent(BaseAgent):
                 AccessibilityFinding(
                     check=AccessibilityCheck.EMPTY_BUTTON,
                     severity=Severity.HIGH,
-                    message=f"The button '{locator}' has no accessible name.",
+                    # Plain words in the message; the selector lives in
+                    # `selector`/`context`, where the report shows it as code.
+                    message=f"{_button_phrase(button)} has no accessible name.",
                     context=locator,
                     selector=button.selector,
                     section=button.section,
@@ -312,6 +314,22 @@ def _dedupe(findings: list[AccessibilityFinding]) -> list[AccessibilityFinding]:
             seen.add(key)
         deduped.append(finding)
     return deduped
+
+
+_SECTION_PHRASE = {
+    "Header": "in the header",
+    "Navigation": "in the navigation",
+    "Footer": "in the footer",
+    "Main content": "in the main content",
+}
+
+
+def _button_phrase(button: ButtonData) -> str:
+    """'An icon-only button in the header': what and where, from real DOM data only."""
+    excerpt = (button.dom_excerpt or "").lower()
+    kind = "An icon-only button" if ("<svg" in excerpt or "<img" in excerpt) else "A button"
+    where = _SECTION_PHRASE.get(button.section or "", "on the page")
+    return f"{kind} {where}"
 
 
 def _describe_button(button: ButtonData, index: int) -> str:

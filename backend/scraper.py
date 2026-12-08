@@ -423,6 +423,15 @@ async def _extract_page_data(
     )
     open_graph = {tag["property"]: tag["content"] for tag in raw_og_tags if tag["property"]}
 
+    # The copy a visitor can read, for the Copy agent. innerText skips
+    # display:none content, so closed menus and inactive slides stay out.
+    body_text = await page.evaluate(
+        """() => {
+            const root = document.querySelector('main') || document.body;
+            return root ? root.innerText.replace(/\\s+/g, ' ').trim().slice(0, 8000) : '';
+        }"""
+    )
+
     return ScrapedPageData(
         url=url,
         final_url=final_url,
@@ -437,4 +446,5 @@ async def _extract_page_data(
         links=links,
         inputs=inputs,
         open_graph=open_graph,
+        body_text=body_text or None,
     )

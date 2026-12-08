@@ -278,6 +278,11 @@ class ScrapedPageData(BaseModel):
         default_factory=dict,
         description="Open Graph meta tags keyed by lowercase property, e.g. 'og:title' -> content",
     )
+    body_text: Optional[str] = Field(
+        default=None,
+        description="Visible text of the page's <main> (or <body>), whitespace-collapsed and "
+        "truncated. innerText, so content hidden at audit time is excluded.",
+    )
 
     def exposed_h1_tags(self) -> list[str]:
         """h1_tags minus hidden_h1_tags: the headings a visitor or screen reader meets.

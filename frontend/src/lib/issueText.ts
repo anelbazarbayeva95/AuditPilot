@@ -242,10 +242,22 @@ export function classifyResourceUrl(url: string, pageUrl?: string | null): strin
     pageHost = null
   }
 
-  if (/hero|banner|header/.test(path)) return `Hero image (${host})`
-  if (/nav(?!igator)|logo|menu/.test(path)) return `Navigation image (${host})`
-  if (pageHost && host !== pageHost) return `External image (${host})`
-  return shortFile ? `Image (${host}/${shortFile})` : `Image (${host})`
+  // Name the file, and its kind only from its extension. Guessing a role from
+  // the path ("logo" -> "Navigation image") invented evidence: logos in a
+  // press section were captioned as navigation, and two of them collapsed
+  // into one identical label.
+  const kind = resourceKind(filename)
+  const prefix = pageHost && host !== pageHost ? `External ${kind.toLowerCase()}` : kind
+  return shortFile ? `${prefix} (${host}/${shortFile})` : `${prefix} (${host})`
+}
+
+function resourceKind(filename: string): string {
+  const ext = filename.includes(".") ? filename.split(".").pop() ?? "" : ""
+  if (/^(png|jpe?g|gif|webp|avif|svg|ico|bmp)$/.test(ext)) return "Image"
+  if (ext === "css") return "Stylesheet"
+  if (/^(m?js)$/.test(ext)) return "Script"
+  if (/^(woff2?|ttf|otf)$/.test(ext)) return "Font"
+  return ext ? "File" : "Image"
 }
 
 export interface ParsedIssueText {

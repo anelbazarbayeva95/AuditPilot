@@ -166,7 +166,17 @@ class TestEmptyButtons:
         )
         matches = [f for f in result.findings if f.check == AccessibilityCheck.EMPTY_BUTTON]
         assert matches[0].context == "#newsletter-submit"
-        assert "#newsletter-submit" in matches[0].message
+        # The locator is evidence, not prose: the message stays in plain words.
+        assert "#newsletter-submit" not in matches[0].message
+
+    def test_message_says_what_and_where_in_plain_words(self, agent):
+        result = agent.run_checks(make_page(buttons=[ButtonData(
+            text="", section="Header", selector="body > header > div > button:nth-of-type(2)",
+            dom_excerpt='<button class="cart"><svg aria-hidden="true"></svg></button>',
+        )]))
+        [finding] = [f for f in result.findings if f.check == AccessibilityCheck.EMPTY_BUTTON]
+        assert finding.message == "An icon-only button in the header has no accessible name."
+        assert ">" not in finding.message
 
     def test_empty_button_with_class_but_no_id_uses_class(self, agent):
         result = agent.run_checks(
