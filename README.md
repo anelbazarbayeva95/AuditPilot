@@ -92,25 +92,25 @@ The reasoning behind all of the above, including two external reviews of the rep
 
 ## Evaluation: accessibility findings vs axe-core
 
-`eval/compare_axe.py` runs AuditPilot and [axe-core](https://github.com/dequelabs/axe-core) 4.14.1 on the same page load and compares the four checks they share. The results below are from 30 public home pages (government, university, nonprofit, news, documentation, commerce), run on GitHub Actions on 7 Dec 2026. 21 of the 30 pages loaded; the rest returned 403 or 429 to automated browsers or timed out.
+`eval/compare_axe.py` runs AuditPilot and [axe-core](https://github.com/dequelabs/axe-core) 4.14.1 on the same page load and compares the four checks they share. The latest run, on GitHub Actions on 8 Dec 2026, covered 30 public home pages (government, university, nonprofit, news, documentation, commerce). 23 of them loaded; the rest returned 403 or 429 to automated browsers.
 
 | AuditPilot check | axe-core rule(s) | Both flag | AuditPilot only | axe only | Neither | Cohen's κ | Elements (AuditPilot / axe) |
 |---|---|---|---|---|---|---|---|
-| Missing alt text | `image-alt` | 0 | 2 | 0 | 19 | 0.00 | 11 / 0 |
-| Button with no accessible name | `button-name`, `input-button-name`, `aria-command-name` | 2 | 4 | 0 | 15 | 0.42 | 12 / 3 |
-| Form field with no label | `label`, `select-name` | 0 | 4 | 0 | 17 | 0.00 | 6 / 0 |
-| Missing page title | `document-title` | 0 | 0 | 0 | 21 | n/a | 0 / 0 |
+| Missing alt text | `image-alt` | 0 | 0 | 0 | 23 | n/a | 0 / 0 |
+| Button with no accessible name | `button-name`, `input-button-name`, `aria-command-name` | 2 | 1 | 0 | 20 | 0.78 | 3 / 3 |
+| Form field with no label | `label`, `select-name` | 0 | 3 | 0 | 20 | 0.00 | 3 / 0 |
+| Missing page title | `document-title` | 0 | 0 | 0 | 23 | n/a | 0 / 0 |
 
 Counts are sites unless the column says elements.
 
-**What this shows:**
+**What the evaluation found, and what changed:**
 
-- **AuditPilot missed nothing axe found.** The "axe only" column is 0 for every check.
-- **AuditPilot over-reports, and the main cause is clear.** All 11 extra missing-alt images and 8 of the 11 extra unnamed buttons were hidden from assistive technology: not rendered, or inside `aria-hidden="true"`. axe skips hidden elements and AuditPilot's scraper doesn't. That is a fixable precision bug, and it's the next thing to fix.
-- **Form labels differ by design, in part.** axe accepts a `title` or `placeholder` as a label. AuditPilot doesn't. These findings also carry no CSS selector, so their visibility can't be checked yet.
-- The 3 remaining exposed buttons that only AuditPilot flags need case-by-case review. Their selectors are in `eval/results/results.json`.
+- **AuditPilot missed nothing axe found.** The "axe only" column is 0 for every check, in this run and the first one.
+- **The first run (7 Dec) showed AuditPilot over-reporting.** It flagged 11 images and 12 buttons where axe flagged 0 and 3. Nearly all of the extras were elements hidden from assistive technology, such as inactive carousel slides and closed menus. AuditPilot now skips those, as axe does, and says how many it skipped in each report's summary (1,117 across these 23 sites). Images now agree exactly, and buttons went from κ 0.42 to 0.78. On python.org, the "5 H1 headings" finding disappeared: 4 of them were hidden slideshow titles.
+- **One button disagreement is an AuditPilot bug.** On usa.gov, the search button's only name is the `alt="Search"` of the icon inside it. AuditPilot's name computation doesn't read that yet.
+- **The three form-field disagreements are a stricter rule.** Each field is named only by a `title` or `placeholder` attribute. axe-core accepts that as a name; AuditPilot asks for a real label. One case shows why: a donation field whose only "label" is the placeholder `2.75`.
 
-This is a small sample of home pages, and axe-core is a reference, not ground truth. Method, per-element data and limitations are in [eval/](eval/README.md).
+This is a small sample of home pages, and axe-core is a reference, not ground truth. Method, per-element data with DOM excerpts, and limitations are in [eval/](eval/README.md).
 
 ## Quick start (Docker Compose)
 
