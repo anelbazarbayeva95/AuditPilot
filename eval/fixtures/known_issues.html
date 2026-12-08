@@ -29,6 +29,8 @@
     <button>Submit</button>
     <div role="button"></div>               <!-- both flag (axe: aria-command-name) -->
     <input type="submit" value="">          <!-- both flag (axe: input-button-name) -->
+    <button><img src="search.png" alt="Search"></button>  <!-- named by the icon's alt: neither flags -->
+    <button><svg aria-hidden="true" width="10" height="10"></svg></button>  <!-- decorative icon only: both flag -->
     <button style="display:none"></button>  <!-- hidden: neither flags -->
     <div aria-hidden="true"><button></button></div>  <!-- hidden from AT: neither flags -->
 

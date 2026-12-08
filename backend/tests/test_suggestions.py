@@ -104,6 +104,19 @@ class TestTitleSuggestion:
         # One shared suggestion for the shared underlying problem, not one Gemini call per category.
         assert len(gemini.text_prompts) == 1
 
+    async def test_title_signals_leave_out_hidden_headings(self):
+        page = make_page(
+            h1_tags=["Ship widgets faster", "Inactive slide"], hidden_h1_tags=["Inactive slide"]
+        )
+        gemini = FakeGeminiClient(text_response='"Acme - Ship Widgets Faster"')
+        accessibility = make_result([title_rec("Missing Page Title")])
+        seo = make_result([title_rec("Missing Title", category=AuditCategory.SEO)], category=AuditCategory.SEO)
+
+        await enrich_with_ai_suggestions(page, accessibility, seo, gemini)
+
+        assert "Ship widgets faster" in gemini.text_prompts[0]
+        assert "Inactive slide" not in gemini.text_prompts[0]
+
     async def test_skips_when_page_already_has_title(self):
         page = make_page(title="Already Set", h1_tags=["Ship widgets faster"])
         gemini = FakeGeminiClient(text_response="should not be used")

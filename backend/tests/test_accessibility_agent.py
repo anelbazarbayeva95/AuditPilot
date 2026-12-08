@@ -253,6 +253,40 @@ class TestMissingLabels:
         assert AccessibilityCheck.MISSING_LABEL not in checks
 
 
+    def test_title_only_field_names_the_fallback_instead_of_claiming_empty(self, agent):
+        # habitat.org's search box: <input title="Search">. Browsers and axe-core
+        # take the title as the name, so "accessible name is empty" would be false.
+        result = agent.run_checks(
+            make_page(inputs=[InputData(type="text", name="q", has_label=False, title="Search")])
+        )
+        [finding] = [f for f in result.findings if f.check == AccessibilityCheck.MISSING_LABEL]
+        assert finding.severity == Severity.LOW
+        assert 'title attribute ("Search")' in finding.message
+        assert finding.accessible_name_computation.endswith('name falls back to title="Search"')
+        assert "empty" not in finding.accessible_name_computation
+
+    def test_placeholder_only_field_names_the_fallback(self, agent):
+        result = agent.run_checks(
+            make_page(inputs=[InputData(
+                type="text", name="query", has_label=False, placeholder="search craigslist"
+            )])
+        )
+        [finding] = [f for f in result.findings if f.check == AccessibilityCheck.MISSING_LABEL]
+        assert finding.severity == Severity.LOW
+        assert 'placeholder ("search craigslist")' in finding.message
+        assert finding.accessible_name_computation.endswith(
+            'name falls back to placeholder="search craigslist"'
+        )
+
+    def test_title_wins_over_placeholder_as_in_the_browser(self, agent):
+        result = agent.run_checks(
+            make_page(inputs=[InputData(
+                type="text", name="q", has_label=False, title="Site search", placeholder="Type here"
+            )])
+        )
+        [finding] = [f for f in result.findings if f.check == AccessibilityCheck.MISSING_LABEL]
+        assert 'title="Site search"' in finding.accessible_name_computation
+
 class TestScoringCap:
     def test_many_findings_in_one_check_are_capped(self, agent):
         # 10 missing-alt images * HIGH(10) = 100 points, but the per-check

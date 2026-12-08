@@ -104,8 +104,9 @@ async def _suggest_title(page_data: ScrapedPageData, gemini_client: GeminiClient
     host = urlparse(page_data.url).hostname
     if host:
         signals.append(f"Domain: {host}")
-    if page_data.h1_tags:
-        signals.append(f"Main heading(s): {', '.join(page_data.h1_tags[:3])}")
+    headings = page_data.exposed_h1_tags()  # not inactive slide titles
+    if headings:
+        signals.append(f"Main heading(s): {', '.join(headings[:3])}")
     if page_data.meta_description:
         signals.append(f"Existing meta description: {page_data.meta_description}")
     og_title = page_data.open_graph.get("og:title")

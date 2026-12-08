@@ -59,3 +59,27 @@ def test_prompt_uses_placeholders_for_missing_data():
     prompt = build_copy_prompt(page)
     assert "(missing)" in prompt
     assert "(none)" in prompt
+
+
+def test_prompt_leaves_out_hidden_headings_and_buttons():
+    # python.org: four of five H1s are inactive slideshow slides. The Copy
+    # agent judges what a visitor reads, so those don't go in the prompt.
+    page = make_page(
+        h1_tags=["Welcome", "Slide two", "Slide three"],
+        hidden_h1_tags=["Slide two", "Slide three"],
+        buttons=[
+            ButtonData(text="Start your free trial", hidden_from_at=False),
+            ButtonData(text="Close menu", hidden_from_at=True),
+            ButtonData(text="Older payload button"),  # None -> treated as visible
+        ],
+    )
+    prompt = build_copy_prompt(page)
+    assert "Welcome" in prompt
+    assert "Slide two" not in prompt and "Slide three" not in prompt
+    assert "Start your free trial" in prompt and "Older payload button" in prompt
+    assert "Close menu" not in prompt
+
+
+def test_exposed_h1_tags_is_a_multiset_difference():
+    page = make_page(h1_tags=["News", "News", "Hidden"], hidden_h1_tags=["News", "Hidden"])
+    assert page.exposed_h1_tags() == ["News"]

@@ -18,7 +18,6 @@ it wraps `run_checks` output into a CategoryResult.
 
 from __future__ import annotations
 
-from collections import Counter
 from typing import Any, Union
 
 from agents.base import BaseAgent
@@ -129,7 +128,7 @@ class AccessibilityAgent(BaseAgent):
         # Only the <h1>s a screen reader actually encounters. Inactive carousel
         # slides, closed menus and the like are in the HTML but not in the
         # accessibility tree, so they don't compete for "the page's heading".
-        exposed = _exposed_h1s(page_data)
+        exposed = page_data.exposed_h1_tags()
         headings = [h for h in (normalize_page_text(t) for t in exposed) if h]
         count = len(exposed)
         if count <= 1:
@@ -204,11 +203,12 @@ class AccessibilityAgent(BaseAgent):
             if field.has_label:
                 continue
             identifier = field.name or field.id or field.type
+            message, severity, outcome = _label_finding_text(field, identifier)
             findings.append(
                 AccessibilityFinding(
                     check=AccessibilityCheck.MISSING_LABEL,
-                    severity=Severity.MEDIUM,
-                    message=f"Form field '{identifier}' ({field.type}) has no associated label.",
+                    severity=severity,
+                    message=message,
                     context=identifier,
                     selector=field.selector,
                     section=field.section,
@@ -216,7 +216,7 @@ class AccessibilityAgent(BaseAgent):
                     wcag_criterion=WCAG_BY_CHECK[AccessibilityCheck.MISSING_LABEL],
                     accessible_name_computation=(
                         "no <label for>, no wrapping <label>, no aria-label, no aria-labelledby "
-                        "-> accessible name is empty"
+                        f"-> {outcome}"
                     ),
                 )
             )
@@ -226,6 +226,36 @@ class AccessibilityAgent(BaseAgent):
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _label_finding_text(field, identifier: str) -> tuple[str, Severity, str]:
+    """Message, severity and name-computation outcome for an unlabelled field.
+
+    A field with a title or placeholder isn't nameless: browsers fall back to
+    those, and axe-core accepts them. It's still a weaker label (a placeholder
+    disappears as soon as the user types; a title is a hover tooltip), so it's
+    reported at low severity and the finding says which fallback supplied the
+    name instead of claiming the name is empty.
+    """
+    if field.title:
+        return (
+            f"Form field '{identifier}' ({field.type}) has no label; its only name is its "
+            f'title attribute ("{field.title}"), which sighted users see only on hover.',
+            Severity.LOW,
+            f'name falls back to title="{field.title}"',
+        )
+    if field.placeholder:
+        return (
+            f"Form field '{identifier}' ({field.type}) has no label; its only name is its "
+            f'placeholder ("{field.placeholder}"), which disappears once the user starts typing.',
+            Severity.LOW,
+            f'name falls back to placeholder="{field.placeholder}"',
+        )
+    return (
+        f"Form field '{identifier}' ({field.type}) has no associated label.",
+        Severity.MEDIUM,
+        "accessible name is empty",
+    )
+
 
 # The name-resolution order this finding rules out, spelled out for a reader
 # who has to fix it. Only emitted for buttons the scraper actually evaluated
@@ -336,25 +366,13 @@ def _exposed(elements: list) -> list:
     return [el for el in elements if not el.hidden_from_at]
 
 
-def _exposed_h1s(page_data: ScrapedPageData) -> list[str]:
-    """h1_tags minus hidden_h1_tags, as a multiset so repeated texts count right."""
-    hidden = Counter(page_data.hidden_h1_tags)
-    exposed = []
-    for text in page_data.h1_tags:
-        if hidden[text]:
-            hidden[text] -= 1
-        else:
-            exposed.append(text)
-    return exposed
-
-
 def _count_hidden(page_data: ScrapedPageData) -> int:
     """How many checkable elements were skipped as hidden, for the summary."""
     return (
         sum(1 for el in page_data.images if el.hidden_from_at)
         + sum(1 for el in page_data.buttons if el.hidden_from_at)
         + sum(1 for el in page_data.inputs if el.hidden_from_at)
-        + len(page_data.h1_tags) - len(_exposed_h1s(page_data))
+        + len(page_data.h1_tags) - len(page_data.exposed_h1_tags())
     )
 
 

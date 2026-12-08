@@ -65,7 +65,7 @@ AXE_RULES = sorted({rule for rules in RULE_MAP.values() for rule in rules})
 SELF_TEST_EXPECTED = {
     # rule: (AuditPilot count, axe count). See the comments in the fixture.
     "missing_alt_text": (4, 3),
-    "empty_button": (3, 3),
+    "empty_button": (4, 4),
     "missing_label": (3, 2),
     "missing_page_title": (1, 1),
 }

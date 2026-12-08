@@ -133,3 +133,11 @@ async def test_generate_content_with_images_sends_prompt_and_image_parts():
     # Each image part wraps the original bytes (google.genai.types.Part.from_bytes).
     assert contents[1].inline_data.data == b"png-one"
     assert contents[2].inline_data.data == b"png-two"
+
+
+def test_default_temperature_is_zero():
+    # Repeat audits of the same page should agree; at 0.3 two python.org runs
+    # 28s apart scored Copy 65 and 60.
+    from gemini_client import DEFAULT_TEMPERATURE
+
+    assert DEFAULT_TEMPERATURE == 0.0

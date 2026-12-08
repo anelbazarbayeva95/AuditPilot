@@ -78,13 +78,16 @@ def _join_or_placeholder(values: list[str], placeholder: str = "(none)") -> str:
 
 def build_copy_prompt(page_data: ScrapedPageData) -> str:
     """Render the copy-analysis user prompt for a single scraped page."""
-    button_texts = _join_or_placeholder([b.text for b in page_data.buttons])
+    # Only what a visitor can see: hidden slide titles and buttons inside
+    # closed menus aren't copy anyone reads at audit time. None (older
+    # payloads) counts as visible.
+    button_texts = _join_or_placeholder([b.text for b in page_data.buttons if not b.hidden_from_at])
     link_texts = _join_or_placeholder([link.text or "" for link in page_data.links])[:_MAX_LINK_TEXT_CHARS]
 
     return COPY_ANALYSIS_USER_TEMPLATE.format(
         title=page_data.title or "(missing)",
         meta_description=page_data.meta_description or "(missing)",
-        h1_tags=_join_or_placeholder(page_data.h1_tags),
+        h1_tags=_join_or_placeholder(page_data.exposed_h1_tags()),
         h2_tags=_join_or_placeholder(page_data.h2_tags),
         button_texts=button_texts,
         link_texts=link_texts,

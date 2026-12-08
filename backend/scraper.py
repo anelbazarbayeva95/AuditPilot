@@ -74,6 +74,33 @@ _ELEMENT_HELPERS_SCRIPT = """
             const html = (el.outerHTML || '').replace(/\\s+/g, ' ').trim();
             return html.length > limit ? html.slice(0, limit - 1) + '\\u2026' : html;
         },
+        // The part of name-from-content that innerText misses: a button whose
+        // only content is an icon is named by that icon's aria-label, alt, or
+        // SVG <title> (usa.gov's search button is <button><img alt="Search">).
+        // Icons hidden from assistive technology (aria-hidden="true", the
+        // usual way to mark a decorative icon) contribute nothing, as in the
+        // browser. Nested sources are counted once, from the outermost.
+        nameFromIcons(el) {
+            const parts = [];
+            const used = [];
+            for (const node of el.querySelectorAll('[aria-label], img[alt], svg, [role="img"]')) {
+                if (used.some((u) => u.contains(node))) continue;
+                if (window.__auditpilot__.hiddenFromAT(node)) continue;
+                let text = (node.getAttribute('aria-label') || '').trim();
+                if (!text && node.tagName.toLowerCase() === 'img') {
+                    text = (node.getAttribute('alt') || '').trim();
+                }
+                if (!text && node.tagName.toLowerCase() === 'svg') {
+                    const title = node.querySelector('title');
+                    text = title ? (title.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+                }
+                if (text) {
+                    parts.push(text);
+                    used.push(node);
+                }
+            }
+            return parts.join(' ').trim();
+        },
         // Accessible name in the real precedence order the browser uses:
         // aria-labelledby > aria-label > content > value > title. The old
         // check only looked at content/value/aria-label, so a button named
@@ -99,6 +126,8 @@ _ELEMENT_HELPERS_SCRIPT = """
             if (ariaLabel) return {name: ariaLabel, source: 'aria-label'};
             const content = window.__auditpilot__.visibleText(el);
             if (content) return {name: content, source: 'content'};
+            const iconName = window.__auditpilot__.nameFromIcons(el);
+            if (iconName) return {name: iconName, source: 'content'};
             const value = (el.value || '').trim();
             if (value) return {name: value, source: 'value'};
             const title = (el.getAttribute('title') || '').trim();
@@ -350,6 +379,8 @@ async def _extract_page_data(
                 id,
                 name: e.getAttribute('name'),
                 has_label: hasLabel,
+                placeholder: (e.getAttribute('placeholder') || '').trim() || null,
+                title: (e.getAttribute('title') || '').trim() || null,
                 selector: window.__auditpilot__.computeSelector(e),
                 section: window.__auditpilot__.computeSection(e),
                 dom_excerpt: window.__auditpilot__.domExcerpt(e),
@@ -363,6 +394,8 @@ async def _extract_page_data(
             id=inp["id"],
             name=inp["name"],
             has_label=inp["has_label"],
+            placeholder=inp.get("placeholder"),
+            title=inp.get("title"),
             selector=inp.get("selector"),
             section=inp.get("section"),
             dom_excerpt=inp.get("dom_excerpt"),
