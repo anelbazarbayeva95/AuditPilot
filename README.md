@@ -76,6 +76,8 @@ Scores show their arithmetic. `score_with_explanation()` produces lines like `10
 
 The Visual agent can refuse to judge. `render_quality.py` measures the captured screenshot first. If the page didn't finish rendering, the category becomes `insufficient_evidence` and Gemini is never asked. This check was added after a real audit described a "large, centrally placed headline" in a screenshot that was 71% one flat colour.
 
+The Copy and Visual judgments run at temperature 0, so auditing the same page twice gives close to the same verdict. At the earlier setting of 0.3, two python.org audits 28 seconds apart scored Copy 65 and 60. Gemini isn't fully deterministic even at 0, and Lighthouse timings vary by a few points between runs, so treat a difference of a few points between two audits as noise. The Copy agent sees only the headings and buttons a visitor can see. It doesn't judge hidden slide titles or buttons inside closed menus.
+
 Findings and fixes are separate objects. One fix (`ActionItem`) can close several findings across categories, so the action plan groups by remedy. Outcome metrics such as "Lighthouse score is 25" become success measures, not tasks.
 
 ### SSRF and CORS hardening
@@ -107,8 +109,8 @@ Counts are sites unless the column says elements.
 
 - **AuditPilot missed nothing axe found.** The "axe only" column is 0 for every check, in this run and the first one.
 - **The first run (7 Dec) showed AuditPilot over-reporting.** It flagged 11 images and 12 buttons where axe flagged 0 and 3. Nearly all of the extras were elements hidden from assistive technology, such as inactive carousel slides and closed menus. AuditPilot now skips those, as axe does, and says how many it skipped in each report's summary (1,117 across these 23 sites). Images now agree exactly, and buttons went from κ 0.42 to 0.78. On python.org, the "5 H1 headings" finding disappeared: 4 of them were hidden slideshow titles.
-- **One button disagreement is an AuditPilot bug.** On usa.gov, the search button's only name is the `alt="Search"` of the icon inside it. AuditPilot's name computation doesn't read that yet.
-- **The three form-field disagreements are a stricter rule.** Each field is named only by a `title` or `placeholder` attribute. axe-core accepts that as a name; AuditPilot asks for a real label. One case shows why: a donation field whose only "label" is the placeholder `2.75`.
+- **The one button disagreement was an AuditPilot bug, now fixed.** On usa.gov, the search button's only name is the `alt="Search"` of the icon inside it, and AuditPilot's name computation didn't read icons. It now reads an icon's `alt`, `aria-label` or SVG `<title>`, and skips icons marked `aria-hidden`, as browsers do. The fixture in `eval/` covers both cases.
+- **The three form-field disagreements are a stricter rule.** Each field is named only by a `title` or `placeholder` attribute. axe-core accepts that as a name; AuditPilot still asks for a real label, because a placeholder disappears once the user types. One case shows why: a donation field whose only "label" is the placeholder `2.75`. These findings are now low severity, and they say which attribute supplied the name. Before this change they wrongly said the name was empty.
 
 This is a small sample of home pages, and axe-core is a reference, not ground truth. Method, per-element data with DOM excerpts, and limitations are in [eval/](eval/README.md).
 
@@ -154,7 +156,7 @@ cd backend
 pytest -q
 ```
 
-The suite has 316 tests: 298 test functions, some of them parametrized. Gemini, Playwright and HTTP are all faked, so it needs no network, browser or API key. CI runs it on every push, along with the frontend lint and build and a `docker compose build`.
+The suite has 323 tests: 305 test functions, some of them parametrized. Gemini, Playwright and HTTP are all faked, so it needs no network, browser or API key. CI runs it on every push, along with the frontend lint and build and a `docker compose build`.
 
 ## API
 

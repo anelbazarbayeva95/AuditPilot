@@ -7,6 +7,7 @@ the orchestrator, and the individual agents. No business logic here.
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime
 from enum import Enum
 from typing import Optional
@@ -175,7 +176,7 @@ class ButtonData(BaseModel):
     name_source: Optional[str] = Field(
         default=None,
         description="Which mechanism supplied `accessible_name` — 'aria-labelledby', "
-        "'aria-label', 'content', 'value', 'title', or 'none'.",
+        "'aria-label', 'content' (visible text, or an icon's alt, aria-label or SVG title), 'value', 'title', or 'none'.",
     )
     dom_excerpt: Optional[str] = Field(
         default=None, description="Truncated real outerHTML of this element."
@@ -215,6 +216,16 @@ class InputData(BaseModel):
     has_label: bool = Field(
         description="Whether the field has an associated accessible name "
         "(label[for], wrapping <label>, aria-label, or aria-labelledby)."
+    )
+    placeholder: Optional[str] = Field(
+        default=None,
+        description="The field's placeholder attribute, if any. Browsers fall back to it for "
+        "the accessible name when there's no label, but it vanishes once the user types.",
+    )
+    title: Optional[str] = Field(
+        default=None,
+        description="The field's title attribute, if any: the other fallback name source, "
+        "shown only as a hover tooltip.",
     )
     selector: Optional[str] = Field(
         default=None,
@@ -267,6 +278,21 @@ class ScrapedPageData(BaseModel):
         default_factory=dict,
         description="Open Graph meta tags keyed by lowercase property, e.g. 'og:title' -> content",
     )
+
+    def exposed_h1_tags(self) -> list[str]:
+        """h1_tags minus hidden_h1_tags: the headings a visitor or screen reader meets.
+
+        A multiset difference, so two H1s with the same text where only one is
+        hidden still leave one exposed.
+        """
+        hidden = Counter(self.hidden_h1_tags)
+        exposed = []
+        for text in self.h1_tags:
+            if hidden[text]:
+                hidden[text] -= 1
+            else:
+                exposed.append(text)
+        return exposed
 
 
 # ---------------------------------------------------------------------------

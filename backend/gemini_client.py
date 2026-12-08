@@ -22,7 +22,11 @@ import time
 from typing import Any, Optional
 
 DEFAULT_MODEL_NAME = "gemini-2.5-flash"
-DEFAULT_TEMPERATURE = 0.3
+# 0 rather than the SDK's default: an audit should give the same verdict when
+# run twice on the same page. Two python.org runs 28s apart at 0.3 scored Copy
+# 65 and 60 with different recommendations. 0 makes repeats far closer, but
+# Gemini isn't bit-for-bit deterministic even then.
+DEFAULT_TEMPERATURE = 0.0
 
 logger = logging.getLogger(__name__)
 
