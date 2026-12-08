@@ -28,8 +28,8 @@ const MAX_OCCURRENCE_CHIPS = 3
  * "Detected" block for a single occurrence, or as a handful of real chips
  * for a group — so the report can be recognized by page element rather than
  * read as a paragraph. The explanatory sentence is still here, just
- * secondary. One low-emphasis "View details" action; no Inspect Issue/
- * Generate Fix buttons — those live inside the drawer, opened by clicking
+ * secondary. One low-emphasis "View details" action; no Details/
+ * Show fix buttons — those live inside the drawer, opened by clicking
  * anywhere on the card.
  */
 export function FindingCard({

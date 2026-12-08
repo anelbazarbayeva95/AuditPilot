@@ -32,8 +32,8 @@ export function findingGroupAnchorId(categoryId: string, title: string): string 
  * summary sentence, and evidence/remediation only appear once a finding is
  * opened in the right-side drawer. Shared by Accessibility and SEO, the two
  * categories whose rule checks can legitimately fire more than once per page
- * (Performance's findings are each a distinct metric already, so it stays on
- * the plain CategoryCard).
+ * (Performance's findings are each a distinct metric already, so it has its
+ * own PerformanceSection.)
  */
 export function GroupedFindingsSection({
   id,

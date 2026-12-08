@@ -1,13 +1,13 @@
 import { useState } from "react"
-import { ArrowLeft, Download, Gauge, Loader2, Search, ScanSearch, SlidersHorizontal, Zap } from "lucide-react"
+import { ArrowLeft, Download, Loader2, Search, ScanSearch, SlidersHorizontal, Zap } from "lucide-react"
 import { Navigate, useLocation, useNavigate } from "react-router-dom"
 
-import { CategoryCard } from "@/components/audit/CategoryCard"
 import { ChartsSection } from "@/components/audit/ChartsSection"
 import { CopyReviewCard } from "@/components/audit/CopyReviewCard"
 import { ExecutiveSummary } from "@/components/audit/ExecutiveSummary"
 import { GroupedFindingsSection, findingGroupAnchorId } from "@/components/audit/GroupedFindingsSection"
 import { MethodologyPanel } from "@/components/audit/MethodologyPanel"
+import { PerformanceSection } from "@/components/audit/PerformanceSection"
 import { PrioritizedRecommendations } from "@/components/audit/PrioritizedRecommendations"
 import { ResultsSidebar, type SectionId } from "@/components/audit/ResultsSidebar"
 import { ResultsSubNav, type SubNavItem } from "@/components/audit/ResultsSubNav"
@@ -94,6 +94,7 @@ export function AuditResultsPage() {
   const copyData = isCopyRawData(report.copy.raw_data) ? report.copy.raw_data : null
   // The capture and measured element boxes, for outlining findings on the page.
   const capture = pageCaptureOf(report)
+  const perfRaw = report.performance.raw_data as { metrics?: object; opportunities?: unknown[] } | null
 
   function selectSection(id: SectionId) {
     setActive(id)
@@ -140,7 +141,11 @@ export function AuditResultsPage() {
               : group.title,
         }))
       case "performance":
-        return report.performance.recommendations.map((r, i) => ({ id: `performance-${i + 1}`, label: r.title }))
+        return [
+          perfRaw?.metrics ? { id: "performance-metrics", label: "Measured metrics" } : null,
+          perfRaw?.opportunities?.length ? { id: "performance-opportunities", label: "Opportunities" } : null,
+          ...report.performance.recommendations.map((r, i) => ({ id: `performance-${i + 1}`, label: r.title })),
+        ].filter((item): item is SubNavItem => item !== null)
       case "copy":
         return [
           copyData && copyData.strengths.length > 0 ? { id: "copy-strengths", label: "Strengths" } : null,
@@ -258,12 +263,7 @@ export function AuditResultsPage() {
             />
           )}
           {active === "performance" && (
-            <CategoryCard
-              id="performance"
-              title="Performance"
-              icon={<Gauge className="size-4" />}
-              result={report.performance}
-            />
+            <PerformanceSection result={report.performance} pageUrl={url} />
           )}
           {active === "copy" && <CopyReviewCard result={report.copy} />}
           {active === "charts" && (
@@ -273,7 +273,7 @@ export function AuditResultsPage() {
               onViewActions={() => selectSection("actions")}
             />
           )}
-          {active === "actions" && <PrioritizedRecommendations report={report} pageUrl={url} />}
+          {active === "actions" && <PrioritizedRecommendations report={report} />}
           {active === "methodology" && <MethodologyPanel report={report} />}
         </main>
 
