@@ -7,7 +7,7 @@
 
 Give AuditPilot one URL. It renders the page once, runs five analysis agents in parallel (Accessibility, SEO, Performance, Copy, Visual), and returns a report with a ranked action plan. Each number in that report shows its working. If the tool couldn't observe something, it says so and doesn't guess.
 
-**Live demo:** [audit-pilot-ten.vercel.app](https://audit-pilot-ten.vercel.app/)
+**Live demo:** [audit-pilot-ten.vercel.app](https://audit-pilot-ten.vercel.app/) · **Sample report:** [python.org audit (PDF)](docs/sample-report-python-org.pdf)
 
 ![AuditPilot results dashboard](docs/preview.png)
 
@@ -207,6 +207,7 @@ eval/                       # AuditPilot vs axe-core comparison: script, site li
 docs/
 ├── report-quality-action-plan.md
 ├── design-system.md
+├── sample-report-python-org.pdf  # a real audit from the live deployment
 └── original-design-spec.pdf   # the project's first design doc, kept for history
 ```
 
