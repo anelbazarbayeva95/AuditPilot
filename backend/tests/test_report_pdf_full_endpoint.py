@@ -11,7 +11,20 @@ from report_signing import sign_report
 
 
 @pytest.fixture
-def client() -> TestClient:
+def rendered(monkeypatch) -> list:
+    """Stand in for the browser: these tests are about what the endpoint accepts."""
+    calls: list = []
+
+    async def fake_render(url, report):
+        calls.append((url, report))
+        return b"%PDF-1.7 fake"
+
+    monkeypatch.setattr(main, "build_pdf_report_from_structured", fake_render)
+    return calls
+
+
+@pytest.fixture
+def client(rendered) -> TestClient:
     return TestClient(main.app)
 
 
@@ -38,12 +51,16 @@ def make_report_payload() -> dict:
     return {"url": "https://example.com", "report": sign_report(report).model_dump(mode="json")}
 
 
-def test_report_pdf_full_returns_pdf(client):
+def test_report_pdf_full_returns_pdf(client, rendered):
     response = client.post("/report/pdf/full", json=make_report_payload())
 
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
+    assert "attachment" in response.headers["content-disposition"]
     assert response.content.startswith(b"%PDF")
+    url, report = rendered[0]
+    assert url == "https://example.com/"
+    assert report.summary.overall_score == 86.0
 
 
 def test_report_pdf_full_malformed_body_returns_422(client):
@@ -51,9 +68,8 @@ def test_report_pdf_full_malformed_body_returns_422(client):
     assert response.status_code == 422
 
 
-def test_report_pdf_full_includes_screenshot(client):
+def test_screenshot_reaches_the_renderer(client, rendered):
     payload = make_report_payload()
-    # A 1x1 transparent PNG, base64-encoded — just needs to decode as a valid image.
     report = StructuredAuditReport.model_validate(payload["report"]).model_copy(update={
         "screenshot_viewport_base64": (
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
@@ -64,14 +80,26 @@ def test_report_pdf_full_includes_screenshot(client):
     response = client.post("/report/pdf/full", json=payload)
 
     assert response.status_code == 200
-    assert response.content.startswith(b"%PDF")
+    assert rendered[0][1].screenshot_viewport_base64.startswith("iVBOR")
 
 
-def test_unsigned_report_is_refused(client):
+def test_renderer_failure_is_a_generic_500(client, monkeypatch):
+    async def broken(url, report):
+        raise RuntimeError("chromium exploded at /internal/path")
+
+    monkeypatch.setattr(main, "build_pdf_report_from_structured", broken)
+    response = client.post("/report/pdf/full", json=make_report_payload())
+
+    assert response.status_code == 500
+    assert "internal/path" not in response.text
+
+
+def test_unsigned_report_is_refused(client, rendered):
     payload = make_report_payload()
     payload["report"]["signature"] = None
     response = client.post("/report/pdf/full", json=payload)
     assert response.status_code == 403
+    assert rendered == []  # refused before any browser is launched
 
 
 def test_report_changed_after_signing_is_refused(client):

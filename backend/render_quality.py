@@ -54,7 +54,7 @@ def analyze_render_quality(png_bytes: bytes) -> ScreenshotQuality:
     """
     try:
         from PIL import Image
-    except ImportError:  # pragma: no cover - Pillow ships with reportlab
+    except ImportError:  # pragma: no cover - Pillow is in requirements.txt
         logger.warning("render_quality.unavailable reason=pillow_missing")
         return ScreenshotQuality(status="unknown", reason="Render quality could not be measured.")
 
@@ -70,7 +70,7 @@ def analyze_render_quality(png_bytes: bytes) -> ScreenshotQuality:
             width, height = image.size
             # tobytes() rather than getdata(): getdata() is deprecated in
             # Pillow 14 and its replacement doesn't exist in older versions,
-            # and Pillow's version is whatever reportlab pulled in.
+            # and requirements.txt only sets a floor on Pillow's version.
             raw = image.tobytes()
             pixels = [raw[i:i + 3] for i in range(0, len(raw), 3)]
     except Exception as exc:  # noqa: BLE001 - a bad image must not break an audit

@@ -1,16 +1,26 @@
-"""Unit tests for PDF report generation (Milestone 8, +Visual section in Milestone 11). No network/Chrome needed."""
+"""What the PDF report says, asserted on the HTML it is printed from.
+
+The document is rendered by build_report_context() + render_report_html() and
+only then printed by Chromium, so nearly everything a reader sees can be
+checked here without a browser: these tests read the visible text back out of
+the rendered HTML (tags and styles stripped) and assert on that, rather than on
+the presence of bytes. test_pdf_render.py prints a real PDF and checks what only
+the printed file can show — metadata, /Lang, tagging, outline, page numbers.
+"""
 
 from __future__ import annotations
 
 import base64
 import re
-import zlib
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 
-from pdf_report import build_pdf_report, build_pdf_report_from_structured
+import pytest
+
+from pdf_report import _css_string, build_report_context, render_report_html
 from models.schemas import (
+    ActionItem,
     AuditCategory,
-    AuditResult,
     CategoryCoverage,
     CategoryResult,
     ConfidenceLevel,
@@ -30,144 +40,59 @@ from models.schemas import (
     TimingBand,
 )
 
-
-def make_result() -> AuditResult:
-    return AuditResult(
-        overall_score=82.0,
-        accessibility=CategoryResult(
-            category=AuditCategory.ACCESSIBILITY, score=90.0, summary="Looks good.",
-            recommendations=[Recommendation(
-                title="Missing Alt Text", description="Image 'logo.png' has no alt.",
-                severity=Severity.HIGH, category=AuditCategory.ACCESSIBILITY,
-            )],
-        ),
-        seo=CategoryResult(category=AuditCategory.SEO, score=75.0, summary="A few gaps.", recommendations=[]),
-        copy=CategoryResult(
-            category=AuditCategory.COPY, score=80.0, summary="Solid copy.",
-            recommendations=[Recommendation(
-                title="Cta Quality", description="Use a stronger CTA.",
-                severity=Severity.MEDIUM, category=AuditCategory.COPY,
-            )],
-            raw_data={
-                "strengths": [{"dimension": "readability", "point": "Clear headline."}],
-                "weaknesses": [{"dimension": "cta_quality", "point": "Generic button text."}],
-                "recommendations": [{"dimension": "cta_quality", "point": "Use a stronger CTA."}],
-                "score": 80.0,
-            },
-        ),
-    )
+TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 
 
-def test_generates_nonempty_pdf_bytes():
-    pdf_bytes = build_pdf_report("https://example.com", make_result())
-    assert pdf_bytes.startswith(b"%PDF")
-    assert len(pdf_bytes) > 500
+class _TextExtractor(HTMLParser):
+    """Visible text only: no <style>, <title> or attribute values."""
+
+    _SKIP = {"style", "title", "head"}
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+        self._skipping = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self._SKIP:
+            self._skipping += 1
+
+    def handle_endtag(self, tag):
+        if tag in self._SKIP and self._skipping:
+            self._skipping -= 1
+
+    def handle_data(self, data):
+        if not self._skipping:
+            self.parts.append(data)
 
 
-def test_handles_missing_performance_gracefully():
-    pdf_bytes = build_pdf_report("https://example.com", make_result(), performance=None)
-    assert pdf_bytes.startswith(b"%PDF")
+def visible_text(html: str) -> str:
+    parser = _TextExtractor()
+    parser.feed(html)
+    return re.sub(r"\s+", " ", " ".join(parser.parts)).strip()
 
 
-def test_includes_performance_when_provided():
-    performance = CategoryResult(
-        category=AuditCategory.PERFORMANCE, score=60.0, summary="Some slow metrics.",
-        recommendations=[Recommendation(
-            title="Slow Lcp", description="LCP is 4200ms.",
-            severity=Severity.HIGH, category=AuditCategory.PERFORMANCE,
-        )],
-    )
-    pdf_bytes = build_pdf_report("https://example.com", make_result(), performance=performance)
-    assert pdf_bytes.startswith(b"%PDF")
-    assert len(pdf_bytes) > 500
+def render(report: StructuredAuditReport | None = None) -> str:
+    return render_report_html("https://example.com", report or make_structured_report())
 
 
-def test_includes_visual_section_with_screenshot():
-    visual = CategoryResult(
-        category=AuditCategory.VISUAL, score=65.0, summary="A few visual issues.",
-        recommendations=[Recommendation(
-            title="Cta Visibility", description="Move the primary CTA above the fold.",
-            severity=Severity.MEDIUM, category=AuditCategory.VISUAL,
-        )],
-        raw_data={
-            "strengths": [{"dimension": "visual_hierarchy", "point": "Clear hero section."}],
-            "weaknesses": [{"dimension": "cta_visibility", "point": "CTA is below the fold."}],
-            "recommendations": [{"dimension": "cta_visibility", "point": "Move the primary CTA above the fold."}],
-            "score": 65.0,
-        },
-    )
-    # A tiny valid 1x1 PNG, base64-encoded, so Image() can actually decode it.
-    tiny_png = base64.b64decode(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
-    )
-    screenshot_b64 = base64.b64encode(tiny_png).decode("ascii")
-
-    pdf_bytes = build_pdf_report(
-        "https://example.com", make_result(), visual=visual, screenshot_viewport_base64=screenshot_b64
-    )
-    assert pdf_bytes.startswith(b"%PDF")
-    assert len(pdf_bytes) > 500
+def text_of(report: StructuredAuditReport | None = None) -> str:
+    return visible_text(render(report))
 
 
-def test_handles_missing_visual_gracefully():
-    pdf_bytes = build_pdf_report("https://example.com", make_result(), visual=None)
-    assert pdf_bytes.startswith(b"%PDF")
+def section(html: str, start: str, end: str | None = None) -> str:
+    """Visible text of one part of the document, by a marker in its markup."""
+    begin = html.index(start)
+    stop = html.find(end, begin + len(start)) if end else -1
+    return visible_text(html[begin:stop if stop != -1 else None])
 
 
-def test_ignores_undecodable_screenshot_bytes():
-    pdf_bytes = build_pdf_report(
-        "https://example.com", make_result(), screenshot_viewport_base64="not-valid-base64!!!"
-    )
-    assert pdf_bytes.startswith(b"%PDF")
+def plan_text(report: StructuredAuditReport | None = None) -> str:
+    return section(render(report), 'id="actions"', 'id="findings"')
 
 
-def test_handles_all_empty_recommendations():
-    result = AuditResult(
-        overall_score=100.0,
-        accessibility=CategoryResult(category=AuditCategory.ACCESSIBILITY, score=100.0, recommendations=[]),
-        seo=CategoryResult(category=AuditCategory.SEO, score=100.0, recommendations=[]),
-        copy=CategoryResult(category=AuditCategory.COPY, score=100.0, recommendations=[], raw_data=None),
-    )
-    pdf_bytes = build_pdf_report("https://example.com", result)
-    assert pdf_bytes.startswith(b"%PDF")
-
-
-# ---------------------------------------------------------------------------
-# Rendered-output assertions
-#
-# The old tests only checked that bytes came back starting with %PDF, which is
-# true of a report that duplicates every finding, leaks enum names, and ships
-# anonymous metadata. These read the text layer back out and assert on what a
-# reader actually sees.
-# ---------------------------------------------------------------------------
-
-def pdf_page_texts(pdf_bytes: bytes) -> list[str]:
-    """Decompress each content stream and recover its visible text."""
-    pages = []
-    for match in re.finditer(rb"(\d+)\s+0\s+obj(.*?)endobj", pdf_bytes, re.S):
-        body = match.group(2)
-        stream = re.search(rb"stream\r?\n", body)
-        if not stream:
-            continue
-        head = body[:stream.start()]
-        if b"/Image" in head:
-            continue
-        raw = body[stream.end():body.rfind(b"endstream")].strip()
-        try:
-            if b"ASCII85" in head:
-                raw = base64.a85decode(raw[:-2] if raw.endswith(b"~>") else raw, adobe=False)
-            decoded = zlib.decompress(raw)
-        except Exception:  # noqa: BLE001 - not a text stream
-            continue
-        if b"BT" not in decoded:
-            continue
-        chunks = re.findall(rb"\((?:\\.|[^()\\])*\)", decoded)
-        pages.append(b" ".join(c[1:-1] for c in chunks).decode("latin-1"))
-    return pages
-
-
-def pdf_text(pdf_bytes: bytes) -> str:
-    return " ".join(pdf_page_texts(pdf_bytes))
+def category_text(report: StructuredAuditReport, name: str) -> str:
+    return section(render(report), f'id="cat-{name}"', '<section class="category"')
 
 
 def make_structured_report(**overrides) -> StructuredAuditReport:
@@ -265,180 +190,213 @@ def make_structured_report(**overrides) -> StructuredAuditReport:
     return report
 
 
-class TestDocumentMetadata:
-    def test_metadata_is_populated_not_anonymous(self):
-        """An untitled, authorless PDF is unusable for document management."""
-        pdf = build_pdf_report_from_structured("https://example.com", make_structured_report())
+class TestDocumentStructure:
+    def test_document_declares_title_language_and_metadata(self):
+        html = render()
 
-        assert b"/Title" in pdf and b"anonymous" not in pdf
-        assert b"AuditPilot" in pdf
-        assert re.search(rb"/Subject\s*\(", pdf)
-        assert re.search(rb"/Keywords\s*\(", pdf)
+        assert '<html lang="en-US">' in html
+        assert "<title>Website Audit Report — example.com</title>" in html
+        assert '<meta name="author" content="AuditPilot">' in html
 
-    def test_document_language_is_declared(self):
-        """Assistive technology needs /Lang to read the report correctly."""
-        pdf = build_pdf_report_from_structured("https://example.com", make_structured_report())
+    def test_metadata_fields_for_the_printed_file(self):
+        context = build_report_context("https://example.com", make_structured_report())
 
-        assert re.findall(rb"/Lang\s*\(([^)]*)\)", pdf) == [b"en-US"]
+        assert context["title"] == "Website Audit Report — example.com"
+        assert "https://example.com" in context["subject"]
+        assert "WCAG" in context["keywords"]
 
-    def test_document_has_navigable_bookmarks(self):
-        pdf = build_pdf_report_from_structured("https://example.com", make_structured_report())
+    def test_sections_appear_in_decision_order(self):
+        html = render()
+        order = [html.index(f'id="{s}"') for s in
+                 ("summary", "actions", "findings", "methodology", "appendix")]
 
-        assert b"/Outlines" in pdf
+        assert order == sorted(order)
 
-    def test_pages_are_numbered(self):
-        pdf = build_pdf_report_from_structured("https://example.com", make_structured_report())
+    def test_headings_drive_the_outline(self):
+        """Chromium builds the PDF outline from h1/h2 — section titles must be h1s."""
+        html = render()
 
-        assert "Page 2 of" in pdf_text(pdf)
+        for title in ("Executive summary", "Priority action plan", "Category findings",
+                      "Methodology"):
+            assert f"<h1>{title}</h1>" in html
 
 
-class TestEditorialQuality:
-    def test_no_machine_identifiers_in_the_body(self):
-        """Raw enum values belong in the appendix, never in prose."""
-        pages = pdf_page_texts(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
-        body = " ".join(pages[:-1])  # everything before the appendix
+class TestUntrustedContent:
+    """Page text is attacker-controlled; it must stay inert text in the document."""
 
-        for machine_name in ("cta_quality", "slow_lcp", "empty_button", "visual_hierarchy"):
-            assert machine_name not in body
-
-    def test_appendix_does_carry_the_machine_identifiers(self):
-        pages = pdf_page_texts(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
-
-        assert "empty_button" in pages[-1]
-
-    def test_no_unedited_pluralization(self):
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
-
-        assert "issue(s)" not in text
-        assert "(s)" not in text
-
-    def test_markup_in_findings_is_escaped_not_swallowed(self):
-        """Findings quote real markup; unescaped angle brackets would vanish."""
+    def test_markup_in_findings_is_shown_as_text(self):
         report = make_structured_report()
         report.seo.recommendations = [Recommendation(
             title="Missing page title", description="Page is missing a <title> element.",
             severity=Severity.HIGH, category=AuditCategory.SEO, rule_id="missing_title",
         )]
-        text = pdf_text(build_pdf_report_from_structured("https://example.com", report))
-        # ReportLab emits the escaped characters as their own glyph runs, so the
-        # recovered text layer has extra spacing the rendered page doesn't.
-        normalized = text.replace("< ", "<").replace(" >", ">")
+        html = render(report)
 
-        assert "<title>" in normalized
-        assert "&lt;" not in text  # escaped for the parser, not shown to the reader
+        assert "Page is missing a &lt;title&gt; element." in html
+        assert "Page is missing a <title> element." in visible_text(html)
+
+    def test_script_in_page_content_is_escaped(self):
+        report = make_structured_report()
+        report.copy.recommendations[0].description = '<script>alert(1)</script><img src=x onerror=alert(2)>'
+        html = render(report)
+
+        assert "<script" not in html
+        assert "<img src=x" not in html
+
+    def test_document_cannot_fetch_anything(self):
+        """Only data: URIs: no remote image, font or stylesheet can be requested."""
+        report = make_structured_report(screenshot_viewport_base64=TINY_PNG)
+        html = render(report)
+
+        assert "Content-Security-Policy" in html and "default-src 'none'" in html
+        assert not re.search(r'src="(?!data:)', html)
+        assert not re.search(r'url\("(?!data:)', html)
+
+    def test_footer_text_is_escaped_for_css(self):
+        escaped = _css_string('evil"; } </style><script>')
+
+        assert '"' not in escaped and "<" not in escaped and "}" not in escaped
+
+    def test_undecodable_screenshot_is_left_out_not_shown_broken(self):
+        report = make_structured_report(screenshot_viewport_base64="not-valid-base64!!!")
+
+        assert "not-valid-base64" not in render(report)
+
+    def test_non_png_payload_is_not_embedded(self):
+        report = make_structured_report(
+            screenshot_viewport_base64=base64.b64encode(b"<svg onload=alert(1)>").decode()
+        )
+
+        assert "data:image/png" not in render(report)
+
+
+class TestEditorialQuality:
+    def test_no_machine_identifiers_in_the_body(self):
+        """Raw enum values belong in the appendix, never in prose."""
+        html = render()
+        body = visible_text(html[:html.index('id="appendix"')])
+
+        for machine_name in ("cta_quality", "slow_lcp", "empty_button", "visual_hierarchy",
+                             "ai_generated", "next_sprint"):
+            assert machine_name not in body
+
+    def test_appendix_does_carry_the_machine_identifiers(self):
+        html = render()
+
+        assert "empty_button" in section(html, 'id="appendix"')
+
+    def test_no_unedited_pluralization(self):
+        assert "(s)" not in text_of()
 
 
 class TestNoDuplication:
     def test_findings_are_not_printed_twice(self):
-        """The old trailing 'Recommendations' section repeated every finding verbatim."""
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
-
-        assert text.count("The button has no accessible name.") == 1
+        assert text_of().count("The button has no accessible name.") == 1
 
     def test_repeated_occurrences_are_grouped_with_a_count(self):
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
+        assert "7 occurrences" in text_of()
 
-        assert "7 occurrences" in text
+    def test_evidence_starts_with_the_element_the_description_names(self):
+        report = make_structured_report()
+        lead = Recommendation(
+            title="Button with no accessible name", description="The cart button has no name.",
+            severity=Severity.CRITICAL, category=AuditCategory.ACCESSIBILITY,
+            rule_id="empty_button", evidence=Evidence(dom_excerpt='<button class="cart">'),
+        )
+        report.accessibility.recommendations.append(lead)
+        text = category_text(report, "accessibility")
+
+        assert text.index('<button class="cart">') < text.index('<button class="b1">')
 
 
 class TestEvidenceAndMethodology:
-    def test_performance_metrics_are_printed(self):
+    def test_performance_metrics_are_printed_with_their_rating(self):
         """The reviewed report showed 25/100 with no LCP value anywhere."""
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
+        text = category_text(make_structured_report(), "performance")
 
         assert "Largest Contentful Paint" in text
         assert "6,480 ms" in text
+        assert "Poor Good ≤ 2,500 ms" in text           # LCP 6480 ms
+        assert "Needs improvement Good ≤ 200 ms" in text  # INP 420 ms
 
     def test_performance_opportunities_name_real_resources(self):
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
+        text = text_of()
 
         assert "Eliminate render-blocking resources" in text
-        assert "main.css" in text
+        assert "https://example.com/main.css" in text
 
     def test_methodology_records_the_run_conditions(self):
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
+        text = section(render(), 'id="methodology"', 'id="appendix"')
 
-        assert "Methodology" in text
         assert "12.2.1" in text          # Lighthouse version
         assert "desktop" in text          # form factor
         assert "1280x900" in text         # viewport
 
     def test_coverage_states_what_was_not_tested(self):
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
+        text = text_of()
 
-        assert "Not tested" in text
-        assert "Color contrast ratios" in text
+        assert "Not tested: Color contrast ratios" in text
 
     def test_wcag_criteria_are_cited(self):
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
-
-        assert "WCAG 4.1.2" in text
+        assert "WCAG 4.1.2" in text_of()
 
     def test_scores_carry_their_derivation(self):
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
+        text = text_of()
 
-        assert "Score derivation" in text
+        assert "Score derivation:" in text
         assert "capped at -30" in text
+
+    def test_measured_and_judged_findings_are_labelled_differently(self):
+        report = make_structured_report()
+
+        assert "Measured" in category_text(report, "accessibility")
+        assert "AI judgment" in category_text(report, "copy")
+        assert "AI judgment" not in category_text(report, "accessibility")
 
 
 class TestDegradedScreenshotDisclosure:
-    def test_incomplete_render_is_labelled_as_a_failed_capture(self):
-        report = make_structured_report(
+    def degraded_report(self) -> StructuredAuditReport:
+        return make_structured_report(
             screenshot_quality=ScreenshotQuality(
-                status="degraded", dominant_color_pct=71.3,
+                status="degraded", dominant_color_pct=71.3, uniform_row_pct=64.3,
+                content_top_pct=82.0,
                 reason="The page did not finish rendering before capture.",
             ),
+            screenshot_viewport_base64=TINY_PNG,
         )
-        report.screenshot_viewport_base64 = base64.b64encode(base64.b64decode(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
-        )).decode("ascii")
 
-        text = pdf_text(build_pdf_report_from_structured("https://example.com", report))
+    def test_incomplete_render_is_labelled_as_a_failed_capture(self):
+        text = category_text(self.degraded_report(), "visual")
 
-        assert "Incomplete render" in text
-        assert "not used for assessment" in text
+        assert "Incomplete render — not used for assessment." in text
         assert "Visual analysis was skipped" in text
+        assert "CAPTURE FAILED — NOT ANALYSED" in text
+        # The measurements that produced the verdict travel with the figure.
+        assert "71% single flat color" in text
+        # And it says the defect is in the capture, not in this document.
+        assert "not a rendering fault in this report" in text
+
+    def test_failed_capture_is_kept_off_the_cover(self):
+        html = render(self.degraded_report())
+        cover = html[:html.index('id="summary"')]
+
+        assert "data:image/png" not in cover
+
+    def test_healthy_capture_is_on_the_cover(self):
+        html = render(make_structured_report(screenshot_viewport_base64=TINY_PNG))
+        cover = html[:html.index('id="summary"')]
+
+        assert "data:image/png" in cover
 
     def test_insufficient_evidence_shows_in_the_scorecard(self):
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
-
-        assert "Insufficient evidence" in text
+        assert "Insufficient evidence" in section(render(), 'id="summary"', 'id="actions"')
 
 
 class TestActionPlan:
     def test_action_plan_is_ranked_and_deduplicated(self):
-        pages = pdf_page_texts(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
-        plan_page = next(p for p in pages if "Priority action plan" in p)
-
         # Seven identical button findings become one ranked action, not seven
         # rows — the plan is a work list, not a copy of the findings.
-        assert plan_page.count("Name every button") == 1
+        assert plan_text().count("Name every button") == 1
 
     def test_related_findings_across_categories_become_one_action(self):
         """One alt-attribute edit closes an Accessibility and an SEO finding."""
@@ -454,13 +412,11 @@ class TestActionPlan:
             rule_id="missing_image_alt_text", context="https://example.com/hero.png",
         ))
         report.action_plan = []  # force the plan to be rebuilt from the findings
+        text = plan_text(report)
 
-        pages = pdf_page_texts(build_pdf_report_from_structured("https://example.com", report))
-        plan_page = next(p for p in pages if "Priority action plan" in p)
-
-        assert plan_page.count("Add alternative text to images") == 1
-        assert "Closes 2 findings" in plan_page
-        assert "Accessibility, SEO" in plan_page
+        assert text.count("Add alternative text to images") == 1
+        assert "Closes 2 findings" in text
+        assert "Accessibility, SEO" in text
 
     def test_outcome_metrics_are_kpis_not_actions(self):
         """"Improve the Lighthouse score" is not a task anyone can act on."""
@@ -472,102 +428,104 @@ class TestActionPlan:
             rule_id="low_performance_score",
         ))
         report.action_plan = []
+        text = plan_text(report)
 
-        pages = pdf_page_texts(build_pdf_report_from_structured("https://example.com", report))
-        plan_page = next(p for p in pages if "Priority action plan" in p)
-
-        assert "Low Lighthouse performance score" not in plan_page
-        assert "Success measure" in plan_page
+        assert "Low Lighthouse performance score" not in text
+        assert "Success measure" in text
         # The concrete intervention takes its place.
-        assert "render-blocking" in plan_page.lower()
+        assert "render-blocking" in text.lower()
 
     def test_owner_is_never_invented(self):
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
+        """No 'Unassigned' in every row: an owner appears only when supplied."""
+        text = plan_text()
 
-        assert "Unassigned" in text
+        assert "Unassigned" not in text and "Owner " not in text
         assert "does not infer who maintains a component" in text
 
+    def test_supplied_owner_is_printed(self):
+        report = make_structured_report()
+        report.action_plan = [ActionItem(
+            key="button-names", title="Name every button", description="Give each a name.",
+            severity=Severity.HIGH, owner="Design systems team",
+        )]
 
-class TestNoInsufficientEvidenceContradictions:
-    """A category that was never assessed must not read as a clean pass."""
+        assert "Owner Design systems team" in plan_text(report)
+
+    def test_clean_audit_says_so(self):
+        report = make_structured_report()
+        for cat in (report.accessibility, report.performance, report.copy):
+            cat.recommendations = []
+        report.performance.raw_data = None
+        report.action_plan, report.kpi_notes = [], []
+
+        assert "No actions arise from the checks performed." in plan_text(report)
+
+
+class TestNoContradictions:
+    """A section must not say the opposite of what the report prints elsewhere."""
 
     def test_no_clean_result_language_under_insufficient_evidence(self):
-        pages = pdf_page_texts(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
-        visual_page = next(p for p in pages if "Visual analysis was not performed" in p)
+        text = category_text(make_structured_report(), "visual")
 
-        assert "No issues found in this category's checks." not in visual_page
-        assert "did not meet the quality threshold" in visual_page
-        assert "This is not a clean result." in visual_page
+        assert "No issues found in this category's checks." not in text
+        assert "did not meet the quality threshold" in text
+        assert "This is not a clean result." in text
 
     def test_no_empty_strength_headings_when_not_assessed(self):
         """"Strengths: none noted" implies the model looked. It didn't."""
         report = make_structured_report()
-        report.visual.raw_data = None
-        pages = pdf_page_texts(build_pdf_report_from_structured("https://example.com", report))
-        visual_page = next(p for p in pages if "Visual analysis was not performed" in p)
+        report.visual.raw_data = {"strengths": [], "weaknesses": []}
 
-        assert "None noted" not in visual_page
+        assert "None noted" not in category_text(report, "visual")
 
     def test_clean_scored_category_still_says_no_issues(self):
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
-
         # SEO scored 100 with no findings — that IS a clean result.
+        text = category_text(make_structured_report(), "seo")
+
         assert "No issues found across the 6 on-page checks performed." in text
+        assert "No issues found in this category's checks." in text
+
+    def test_performance_with_measured_opportunities_is_not_called_clean(self):
+        """The plan acts on Lighthouse's opportunities; 'no issues' would deny them."""
+        report = make_structured_report()
+        report.performance.recommendations = []
+        text = category_text(report, "performance")
+
+        assert "No issues found" not in text
+        assert "No metric crossed its threshold" in text
 
 
 class TestScorePresentation:
-    def test_score_carries_a_band_label(self):
+    def test_score_carries_a_band_label_and_the_scale(self):
         """61/100 alone doesn't tell the reader whether that's bad."""
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
+        text = section(render(), 'id="summary"', 'id="actions"')
 
         assert "Needs attention" in text
-        assert "0-39 Critical" in text
+        assert "0–39 Critical" in text
+
+    def test_scores_round_half_up(self):
+        report = make_structured_report()
+        report.summary.overall_score = 62.5
+
+        assert build_report_context("https://example.com", report)["overall"]["value"] == 63
 
     def test_severity_wording_matches_what_is_present(self):
         """Don't say "high or critical" when nothing is critical."""
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
+        text = text_of()
 
         assert "high or critical" not in text
         assert "high-priority finding" in text
 
     def test_executive_summary_leads_with_business_messages(self):
-        text = pdf_text(
-            build_pdf_report_from_structured("https://example.com", make_structured_report())
-        )
+        text = section(render(), 'id="summary"', 'id="actions"')
 
         assert "Primary risk" in text
         assert "Audit confidence" in text
         assert "Largest measured opportunity" in text
+        assert "Roughly 1.2 s of load time" in text
 
+    def test_withheld_category_is_named_on_the_cover(self):
+        html = render()
+        cover = visible_text(html[:html.index('id="summary"')])
 
-class TestFailedCaptureFigure:
-    def test_failed_capture_is_framed_and_labelled(self):
-        report = make_structured_report(
-            screenshot_quality=ScreenshotQuality(
-                status="degraded", dominant_color_pct=71.3, uniform_row_pct=64.3,
-                content_top_pct=82.0,
-                reason="The page did not finish rendering before capture.",
-            ),
-        )
-        report.screenshot_viewport_base64 = base64.b64encode(base64.b64decode(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
-        )).decode("ascii")
-
-        text = pdf_text(build_pdf_report_from_structured("https://example.com", report))
-
-        assert "CAPTURE FAILED" in text
-        assert "NOT ANALYSED" in text
-        # The measurements that produced the verdict travel with the figure.
-        assert "71% single flat color" in text
-        # And it says the defect is in the capture, not in this document.
-        assert "not a rendering fault in this report" in text
+        assert "Visual Withheld" in cover

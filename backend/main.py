@@ -9,6 +9,7 @@ JobManager (jobs.py) and pdf_report.py.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import shutil
@@ -72,7 +73,6 @@ import time
 from collections import defaultdict, deque
 
 from fastapi import FastAPI, HTTPException, Request, status
-from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
@@ -86,6 +86,8 @@ from models.schemas import (
 from jobs import JobManager, JobQueueFull
 from pdf_report import build_pdf_report_from_structured
 from report_signing import verify_report
+
+_pdf_slots = asyncio.Semaphore(int(os.getenv("MAX_CONCURRENT_PDFS", "2")))
 
 
 def _log_gemini_config() -> None:
@@ -263,9 +265,10 @@ async def report_pdf_full(request: StructuredPdfReportRequest) -> Response:
             "after it finished. Run the audit again to export it.",
         )
     try:
-        pdf_bytes = await run_in_threadpool(
-            build_pdf_report_from_structured, str(request.url), request.report
-        )
+        # Each export launches a browser; on a single small instance that's
+        # shared with running audits, so exports queue rather than pile up.
+        async with _pdf_slots:
+            pdf_bytes = await build_pdf_report_from_structured(str(request.url), request.report)
     except Exception as exc:  # noqa: BLE001
         _logger.exception("pdf.failed error=%s", exc)
         raise HTTPException(
