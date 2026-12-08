@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import os
 import secrets
@@ -36,12 +37,31 @@ else:
     )
 
 
+def _canonical(value):
+    """The report's JSON data in a form a trip through a browser can't change.
+
+    JavaScript has one number type, so JSON.stringify writes 48.0 as 48. In a
+    typed field pydantic turns that back into 48.0, but in a free-form dict
+    (raw_data) it stays an int, and a signature over the raw serialization
+    then fails for a report nobody changed. JavaScript also moves keys that
+    look like integers to the front of an object. So integral floats become
+    ints and keys are sorted. Neither changes what the report says.
+    """
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, dict):
+        return {key: _canonical(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_canonical(item) for item in value]
+    return value
+
+
 def _digest(report: StructuredAuditReport, key: bytes) -> str:
-    # Signed over pydantic's own serialization with the signature blanked, so
-    # a report that went to the browser as JSON and came back verifies as
-    # long as no field changed. Extra fields the browser adds are dropped on
-    # parse and don't affect it.
-    payload = report.model_copy(update={"signature": None}).model_dump_json().encode()
+    # Signed with the signature blanked, so a report that went to the browser
+    # and came back verifies as long as no field changed. Extra fields the
+    # browser adds are dropped on parse and don't affect it.
+    data = _canonical(report.model_copy(update={"signature": None}).model_dump(mode="json"))
+    payload = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
     return hmac.new(key, payload, hashlib.sha256).hexdigest()
 
 
