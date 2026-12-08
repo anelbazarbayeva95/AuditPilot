@@ -165,7 +165,12 @@ async def audit_one(browser, url: str, axe_source: str, timeout_ms: int) -> Site
                 ap_counts[rec.rule_id] += 1
                 hidden = await page.evaluate(_HIDDEN_FROM_AT_JS, rec.selector) if rec.selector else None
                 ap_elements[rec.rule_id].append(
-                    {"selector": rec.selector, "context": rec.context, "hidden_from_at": hidden}
+                    {
+                        "selector": rec.selector,
+                        "context": rec.context,
+                        "dom_excerpt": rec.evidence.dom_excerpt if rec.evidence else None,
+                        "hidden_from_at": hidden,
+                    }
                 )
             elif rec.rule_id in unmapped:
                 unmapped[rec.rule_id] += 1
@@ -381,7 +386,7 @@ def main() -> int:
         "",
         "Elements AuditPilot flagged on those sites, by whether the element was exposed to assistive "
         "technology (rendered and not under `aria-hidden=\"true\"`). axe-core skips hidden elements. "
-        "\"Unknown\" means the finding carries no selector to check (form-label findings don't).",
+        "\"Unknown\" means the finding carries no selector to check.",
         "",
         "| AuditPilot check | Hidden | Exposed | Unknown |",
         "|---|---|---|---|",
