@@ -297,7 +297,17 @@
       </div>
       <p>{{ f.description }}</p>
       {% if f.evidence %}
-      <div class="evidence">
+      <div class="evidence{% if f.location %} located{% endif %}">
+        {% if f.location %}
+        {% set loc = f.location %}
+        <figure class="locator">
+          <div class="locator-window">
+            <img src="{{ loc.src }}" alt="" style="width: {{ loc.image_w }}pt; left: {{ loc.image_x }}pt; top: {{ loc.image_y }}pt">
+            <span class="locator-mark" style="left: {{ loc.mark_x }}pt; top: {{ loc.mark_y }}pt; width: {{ loc.mark_w }}pt; height: {{ loc.mark_h }}pt"></span>
+          </div>
+          <figcaption>{{ loc.caption }}</figcaption>
+        </figure>
+        {% endif %}
         <p class="label">Detected</p>
         {% for row in f.evidence %}
         <p class="evidence-row"><code>{{ row.code }}</code>{% if row.where %} <span class="region">{{ row.where }}</span>{% endif %}</p>

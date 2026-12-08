@@ -13,6 +13,7 @@ import { ResultsSidebar, type SectionId } from "@/components/audit/ResultsSideba
 import { ResultsSubNav, type SubNavItem } from "@/components/audit/ResultsSubNav"
 import { VisualReviewCard } from "@/components/audit/VisualReviewCard"
 import { ApiError, downloadReportPdf } from "@/lib/api"
+import { pageCaptureOf } from "@/lib/capture"
 import { groupFindingsByTitle } from "@/lib/issueText"
 import { isCopyRawData, isVisualRawData } from "@/lib/rawData"
 import { actionsOf } from "@/lib/summary"
@@ -91,6 +92,8 @@ export function AuditResultsPage() {
 
   const visualData = isVisualRawData(report.visual.raw_data) ? report.visual.raw_data : null
   const copyData = isCopyRawData(report.copy.raw_data) ? report.copy.raw_data : null
+  // The capture and measured element boxes, for outlining findings on the page.
+  const capture = pageCaptureOf(report)
 
   function selectSection(id: SectionId) {
     setActive(id)
@@ -241,6 +244,7 @@ export function AuditResultsPage() {
               icon={<SlidersHorizontal className="size-4" />}
               result={report.accessibility}
               pageUrl={url}
+              capture={capture}
             />
           )}
           {active === "seo" && (
@@ -250,6 +254,7 @@ export function AuditResultsPage() {
               icon={<Search className="size-4" />}
               result={report.seo}
               pageUrl={url}
+              capture={capture}
             />
           )}
           {active === "performance" && (

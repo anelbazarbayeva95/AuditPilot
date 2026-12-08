@@ -176,6 +176,18 @@ export interface ScreenshotQuality {
   reason?: string | null
 }
 
+/** Where a flagged element sat in the viewport capture, measured in the browser
+ * at capture time and keyed by the same computed selector as
+ * `Recommendation.selector`. Fractions (0-1) of the viewport. Only elements
+ * visible above the fold get one; there is no approximate placement. */
+export interface ElementBox {
+  selector: string
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
 /** One Lighthouse opportunity, with the real resources and measured savings. */
 export interface PerformanceOpportunity {
   audit_id: string
@@ -261,6 +273,8 @@ export interface StructuredAuditReport {
   screenshot_full_page_base64: string | null
   screenshot_viewport_base64: string | null
   screenshot_quality?: ScreenshotQuality | null
+  /** Capture positions of flagged elements visible above the fold. */
+  element_boxes?: ElementBox[]
   run_context?: RunContext | null
   /** Server HMAC over the report; the PDF endpoint renders only reports that verify. */
   signature?: string | null

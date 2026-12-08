@@ -6,6 +6,7 @@ import { FindingDrawer } from "@/components/audit/FindingDrawer"
 import { UnavailablePanel } from "@/components/audit/UnavailablePanel"
 import { Card, CardContent } from "@/components/ui/card"
 import { compactSeverityLabel, describeUnavailable, groupFindingsByTitle } from "@/lib/issueText"
+import type { PageCapture } from "@/lib/capture"
 import { cn } from "@/lib/utils"
 import type { AuditCategory, CategoryResult, Severity } from "@/types/audit"
 
@@ -40,12 +41,14 @@ export function GroupedFindingsSection({
   icon,
   result,
   pageUrl,
+  capture,
 }: {
   id: string
   title: string
   icon: ReactNode
   result: CategoryResult
   pageUrl: string
+  capture?: PageCapture | null
 }) {
   const unavailable = result.score === null
   const [filter, setFilter] = useState<SeverityFilter>("all")
@@ -151,6 +154,7 @@ export function GroupedFindingsSection({
           pageUrl={pageUrl}
           reviewed={reviewedTitles.has(openGroup.title)}
           categoryLabel={title}
+          capture={capture}
           onToggleReviewed={() => toggleReviewed(openGroup.title)}
           onClose={() => setOpenTitle(null)}
         />

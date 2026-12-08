@@ -56,6 +56,7 @@ from models.schemas import (
     ActionItem,
     CategoryResult,
     DetectionMethod,
+    ElementBox,
     Recommendation,
     ReportSummary,
     RunContext,
@@ -133,6 +134,7 @@ class _ReportView:
     summary: Optional[ReportSummary] = None
     action_plan: list[ActionItem] = field(default_factory=list)
     kpi_notes: list[str] = field(default_factory=list)
+    element_boxes: dict[str, ElementBox] = field(default_factory=dict)
 
     @property
     def host(self) -> str:
@@ -201,6 +203,7 @@ def build_report_context(url: str, report: StructuredAuditReport) -> dict[str, A
         summary=report.summary,
         action_plan=action_plan,
         kpi_notes=kpi_notes,
+        element_boxes={box.selector: box for box in report.element_boxes},
     )
     ctx = view.run_context
     overall = _score_view(view.overall_score)
@@ -494,7 +497,7 @@ def _category_view(view: _ReportView, name: str, cat: Optional[CategoryResult]) 
         "method": humanize(cat.coverage.method) if cat.coverage else None,
         "summary": cat.summary,
         "score_explanation": cat.score_explanation,
-        "findings": [_finding_view(g) for g in
+        "findings": [_finding_view(g, _locate(view, g)) for g in
                      sorted(_group_recommendations(cat.recommendations), key=_finding_sort_key)],
         "empty_message": _empty_message(cat, name),
         "insights": _insights(cat) if name in ("Copy", "Visual") else None,
@@ -535,7 +538,69 @@ def _finding_sort_key(group: _Group) -> tuple:
     )
 
 
-def _finding_view(group: _Group) -> dict[str, Any]:
+# The location thumbnail: a window onto the viewport capture at 2x, centred on
+# the element. Whole-viewport thumbnails made a 36 px icon button a speck.
+_LOCATOR_WIDTH_PT = 150.0
+_LOCATOR_HEIGHT_PT = 96.0
+_LOCATOR_ZOOM = 2.0
+_LOCATOR_MIN_MARK_PT = 12.0
+
+
+def _locate(view: _ReportView, group: _Group) -> Optional[dict[str, Any]]:
+    """Where the finding's element is on the captured page, if it was visible.
+
+    Uses only a box measured for the exact selector (see screenshot.py); a
+    finding with none gets no thumbnail rather than an approximate one.
+    """
+    src = _data_uri(view.screenshot_b64)
+    aspect = _png_aspect(view.screenshot_b64)
+    if not src or not aspect or (view.screenshot_quality and view.screenshot_quality.is_degraded):
+        return None
+    members = [group.lead] + [m for m in group.members if m is not group.lead]
+    visible = [view.element_boxes[m.selector] for m in members
+               if m.selector and m.selector in view.element_boxes]
+    if not visible:
+        return None
+    box = visible[0]
+
+    image_w = _LOCATOR_WIDTH_PT * _LOCATOR_ZOOM
+    image_h = image_w / aspect
+    centre_x = (box.left + box.width / 2) * image_w
+    centre_y = (box.top + box.height / 2) * image_h
+    offset_x = min(max(centre_x - _LOCATOR_WIDTH_PT / 2, 0), image_w - _LOCATOR_WIDTH_PT)
+    offset_y = min(max(centre_y - _LOCATOR_HEIGHT_PT / 2, 0), max(image_h - _LOCATOR_HEIGHT_PT, 0))
+
+    mark_w = max(box.width * image_w, _LOCATOR_MIN_MARK_PT)
+    mark_h = max(box.height * image_h, _LOCATOR_MIN_MARK_PT)
+    return {
+        "src": src,
+        "image_w": round(image_w, 2),
+        "image_x": round(-offset_x, 2),
+        "image_y": round(-offset_y, 2),
+        "mark_x": round(centre_x - offset_x - mark_w / 2, 2),
+        "mark_y": round(centre_y - offset_y - mark_h / 2, 2),
+        "mark_w": round(mark_w, 2),
+        "mark_h": round(mark_h, 2),
+        "caption": ("Shown on the captured page" if len(visible) == 1 else
+                    f"First of {len(visible)} visible on the captured page"),
+    }
+
+
+def _png_aspect(b64_png: Optional[str]) -> Optional[float]:
+    """Width / height from the PNG header, without decoding the image."""
+    if not b64_png:
+        return None
+    try:
+        head = base64.b64decode(b64_png[:44])
+    except (ValueError, TypeError):
+        return None
+    if not head.startswith(_PNG_SIGNATURE) or len(head) < 24:
+        return None
+    width, height = int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+    return width / height if width and height else None
+
+
+def _finding_view(group: _Group, location: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     """One finding as a self-contained card: what, where, why, fix, proof."""
     lead = group.lead
     facts = [
@@ -561,6 +626,7 @@ def _finding_view(group: _Group) -> dict[str, Any]:
                  if evidence and group.occurrences > shown else None),
         "ai_suggestion": lead.ai_suggestion,
         "validation": lead.validation,
+        "location": location,
     }
 
 
