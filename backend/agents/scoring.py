@@ -100,3 +100,59 @@ def score_with_explanation(
         score = CRITICAL_FAILURE_SCORE_CAP
 
     return score, explanation
+
+
+# ---------------------------------------------------------------------------
+# Per-rule scoring, for engines that report rules rather than findings
+# ---------------------------------------------------------------------------
+
+# axe-core rates each failing rule by its impact on users. The score deducts
+# once per failing *rule*, at the rule's impact, however many elements it
+# flags: 40 low-contrast links are one contrast problem with one fix (usually
+# a colour token), and counting them 40 times would rank a page by how much
+# content it has rather than by how many different barriers it puts up. The
+# element count is printed beside every deduction so the scale stays visible.
+RULE_IMPACT_WEIGHT: dict[Severity, float] = {
+    Severity.CRITICAL: 15,
+    Severity.HIGH: 10,
+    Severity.MEDIUM: 5,
+    Severity.LOW: 2,
+    Severity.INFO: 0,
+}
+
+
+class _Rule(Protocol):
+    label: str
+    severity: Severity
+    element_count: int
+
+
+def score_rules_with_explanation(
+    rules: Iterable[_Rule],
+    weights: dict[Severity, float] = RULE_IMPACT_WEIGHT,
+) -> tuple[float, str]:
+    """0-100 from failing rules (one deduction each), plus the arithmetic."""
+    rules = list(rules)
+    if not rules:
+        return 100.0, "No rule failed: 100 - 0 = 100."
+
+    parts: list[str] = []
+    total = 0.0
+    for rule in rules:
+        weight = weights[rule.severity]
+        total += weight
+        elements = "element" if rule.element_count == 1 else "elements"
+        parts.append(
+            f"{rule.label} ({humanize(rule.severity).lower()}, {rule.element_count} {elements}) "
+            f"= -{weight:g}"
+        )
+
+    score = max(0.0, 100.0 - total)
+    explanation = f"100 - [{'; '.join(parts)}] = {score:g}."
+    if any(rule.severity is Severity.CRITICAL for rule in rules) and score > CRITICAL_FAILURE_SCORE_CAP:
+        explanation += (
+            f" Capped at {CRITICAL_FAILURE_SCORE_CAP:g} because at least one critical failure is "
+            "unresolved."
+        )
+        score = CRITICAL_FAILURE_SCORE_CAP
+    return score, explanation

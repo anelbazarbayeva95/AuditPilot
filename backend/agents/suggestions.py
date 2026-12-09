@@ -44,8 +44,8 @@ logger = logging.getLogger(__name__)
 # and have been reworded once already, which would silently switch this whole
 # enrichment pass off. The title sets remain as a fallback for recommendations
 # built before `rule_id` existed.
-_TITLE_RULE_IDS = {"missing_title", "missing_page_title"}
-_ALT_TEXT_RULE_IDS = {"missing_alt_text", "missing_image_alt_text"}
+_TITLE_RULE_IDS = {"missing_title", "missing_page_title", "document-title"}
+_ALT_TEXT_RULE_IDS = {"missing_alt_text", "missing_image_alt_text", "image-alt"}
 
 _TITLE_TITLES = {"Missing Title", "Missing Page Title", "Missing page title"}
 _ALT_TEXT_TITLES = {

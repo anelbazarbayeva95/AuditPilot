@@ -4,8 +4,9 @@ name: CI
 # push and pull request. Separate from build-backend.yml, which only builds and
 # publishes the Docker image.
 #
-# The backend suite is hermetic: Gemini, Playwright and HTTP are all faked, so
-# no browser install, API key or network access is needed here.
+# The backend suite fakes Gemini and HTTP, so it needs no API key or network
+# access. Two test files launch a real Chromium: the PDF print and the axe-core
+# run, both of which only a real browser can check.
 
 on:
   push:
@@ -34,8 +35,9 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements-dev.txt
-      # The PDF is printed by headless Chromium; tests/test_pdf_render.py
-      # prints a real one, and REQUIRE_PDF_BROWSER turns its skip into a failure.
+      # tests/test_pdf_render.py prints a real PDF and tests/test_axe_runner.py
+      # runs axe-core in a real page; REQUIRE_PDF_BROWSER turns their skip
+      # (no browser) into a failure.
       - run: python -m playwright install --with-deps chromium
       - run: pytest -q
         env:

@@ -24,6 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
+from agents.wcag import cite
 from labels import humanize, pluralize
 from models.schemas import (
     ActionItem,
@@ -86,6 +87,12 @@ _register(
     ),
     "missing_alt_text",
     "missing_image_alt_text",
+    "image-alt",
+    "input-image-alt",
+    "area-alt",
+    "role-img-alt",
+    "svg-img-alt",
+    "object-alt",
 )
 _register(
     _ActionSpec(
@@ -99,6 +106,7 @@ _register(
     ),
     "missing_page_title",
     "missing_title",
+    "document-title",
 )
 _register(
     _ActionSpec(
@@ -125,6 +133,9 @@ _register(
         standard="WCAG 4.1.2 — Name, Role, Value (Level A)",
     ),
     "empty_button",
+    "button-name",
+    "input-button-name",
+    "aria-command-name",
 )
 _register(
     _ActionSpec(
@@ -137,6 +148,105 @@ _register(
         standard="WCAG 3.3.2 — Labels or Instructions (Level A)",
     ),
     "missing_label",
+    "label",
+    "select-name",
+    "aria-input-field-name",
+    "aria-toggle-field-name",
+)
+_register(
+    _ActionSpec(
+        key="color-contrast",
+        title="Raise the contrast of low-contrast text",
+        description=(
+            "Darken the text or lighten its background until each flagged element reaches the "
+            "ratio shown: 4.5:1 for body text, 3:1 for large text. The failures usually share a "
+            "few colour values, so fixing those tokens fixes most of them at once."
+        ),
+        standard=cite("1.4.3"),
+    ),
+    "color-contrast",
+)
+_register(
+    _ActionSpec(
+        key="link-names",
+        title="Give every link a name",
+        description=(
+            "Give each flagged link text that says where it goes, or an aria-label for a link "
+            "that shows only an icon or image. Without one, a screen reader announces just "
+            "\"link\" or reads out the URL."
+        ),
+        standard=cite("2.4.4"),
+    ),
+    "link-name",
+)
+_register(
+    _ActionSpec(
+        key="page-language",
+        title="Declare the page language",
+        description=(
+            "Set a valid lang attribute on <html> (for example lang=\"en\"). Screen readers use "
+            "it to pick the voice and pronunciation."
+        ),
+        standard=cite("3.1.1"),
+    ),
+    "html-has-lang",
+    "html-lang-valid",
+    "html-xml-lang-mismatch",
+)
+_register(
+    _ActionSpec(
+        key="aria-validity",
+        title="Correct invalid ARIA roles and attributes",
+        description=(
+            "Fix each flagged role or aria-* attribute: it must exist, be allowed on that element, "
+            "have a valid value, and include any attributes its role requires. Invalid ARIA can "
+            "make a working control unusable with a screen reader."
+        ),
+        standard=cite("4.1.2"),
+    ),
+    "aria-allowed-attr",
+    "aria-prohibited-attr",
+    "aria-required-attr",
+    "aria-roles",
+    "aria-valid-attr",
+    "aria-valid-attr-value",
+    "aria-deprecated-role",
+)
+_register(
+    _ActionSpec(
+        key="frame-titles",
+        title="Title every frame",
+        description=(
+            "Give each flagged <iframe> a title attribute describing its content, so screen "
+            "reader users know what it is before entering it."
+        ),
+        standard=cite("4.1.2"),
+    ),
+    "frame-title",
+)
+_register(
+    _ActionSpec(
+        key="target-size",
+        title="Enlarge small tap targets",
+        description=(
+            "Make each flagged control at least 24 by 24 CSS pixels, or space it so a 24-pixel "
+            "circle around it doesn't overlap a neighbouring target."
+        ),
+        standard=cite("2.5.8"),
+    ),
+    "target-size",
+)
+_register(
+    _ActionSpec(
+        key="allow-zoom",
+        title="Allow the page to be zoomed",
+        description=(
+            "Remove user-scalable=no and any maximum-scale below 2 from the viewport meta tag, "
+            "so people can enlarge text on mobile."
+        ),
+        standard=cite("1.4.4"),
+    ),
+    "meta-viewport",
 )
 _register(
     _ActionSpec(
@@ -239,7 +349,7 @@ def _merge(actions: dict[str, ActionItem], rec: Recommendation, category: str) -
         actions[key] = ActionItem(
             key=key,
             title=spec.title if spec else rec.title,
-            description=(spec.description if spec and spec.description else rec.description),
+            description=_action_description(spec, rec),
             categories=[category],
             rule_ids=[rec.rule_id] if rec.rule_id else [],
             findings_resolved=1,
@@ -249,7 +359,10 @@ def _merge(actions: dict[str, ActionItem], rec: Recommendation, category: str) -
             timing=rec.timing,
             confidence=rec.confidence,
             detection=rec.detection,
-            primary_standard=(spec.standard if spec else rec.wcag_criterion),
+            # An axe-core finding cites the criteria its rule is tagged with;
+            # the action cites the same, so plan and finding can't disagree.
+            primary_standard=(rec.wcag_criterion if rec.help_url and rec.wcag_criterion
+                              else spec.standard if spec else rec.wcag_criterion),
             validation=rec.validation,
             owner=rec.owner,
         )
@@ -274,6 +387,20 @@ def _merge(actions: dict[str, ActionItem], rec: Recommendation, category: str) -
         existing.primary_standard = rec.wcag_criterion
     if existing.validation is None:
         existing.validation = rec.validation
+
+
+def _action_description(spec: Optional[_ActionSpec], rec: Recommendation) -> str:
+    """The action's text. Falls back to the finding's own text, except for an
+    axe-core rule with no spec: its findings describe one element each ("Text
+    contrast is 2.84:1"), which would misdescribe a fix covering several."""
+    if spec and spec.description:
+        return spec.description
+    if rec.help_url and rec.category.value == "accessibility":
+        return (
+            "Fix each element listed under this rule in the accessibility findings. The rule's "
+            "reference page lists the accepted ways to pass it."
+        )
+    return rec.description
 
 
 def _performance_opportunity_actions(performance: CategoryResult) -> list[ActionItem]:

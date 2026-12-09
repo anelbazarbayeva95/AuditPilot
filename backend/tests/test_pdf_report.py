@@ -567,3 +567,76 @@ class TestElementLocation:
         # Clamped at the right-hand edge rather than centred past it.
         assert loc["image_x"] == -(loc["image_w"] - 150.0)
         assert 0 <= loc["mark_x"] <= 150.0
+
+
+class TestAxeFindings:
+    """An Accessibility category built by the real agent from an axe-core run."""
+
+    def report(self, violations=(), incomplete=()):
+        from agents.accessibility import build_result
+        from tests.test_accessibility_agent import run_of
+
+        accessibility = build_result(run_of(list(violations), list(incomplete)))
+        base = make_structured_report()
+        return base.model_copy(update={
+            "accessibility": accessibility,
+            "run_context": base.run_context.model_copy(update={
+                "accessibility_engine": "axe-core 4.14.1 (WCAG 2.0, 2.1 and 2.2 rules, Levels A and AA)",
+            }),
+            "action_plan": [],
+        })
+
+    def test_contrast_measurement_names_the_element(self):
+        from tests.test_accessibility_agent import contrast_rule
+
+        text = category_text(self.report([contrast_rule()]), "accessibility")
+        assert "Measured 2.84:1 (#999999 text on #ffffff, 12.0pt (16px), normal weight) (at least 4.5:1)" in text
+        assert "Element: “Home”" in text
+        assert "WCAG 1.4.3 — Contrast (Minimum) (Level AA)" in text
+
+    def test_rule_reference_is_a_link(self):
+        from tests.test_accessibility_agent import image_rule
+
+        html = render(self.report([image_rule()]))
+        assert '<a href="https://dequeuniversity.com/rules/axe/4.14/image-alt">' in html
+        assert "Rule reference: dequeuniversity.com/rules/axe/4.14/image-alt" in visible_text(html)
+
+    def test_elements_past_the_listed_ones_are_counted(self):
+        from tests.test_accessibility_agent import contrast_node, contrast_rule
+
+        nodes = [contrast_node(selector=f"p:nth-of-type({i})") for i in range(20)]
+        text = category_text(self.report([contrast_rule(*nodes, node_count=45)]), "accessibility")
+        assert "45 occurrences" in text
+        assert "17 further occurrences listed in the Appendix." in text
+        assert "25 more elements flagged by the same rule are counted but not listed" in text
+
+    def test_manual_review_is_listed_apart_and_unscored(self):
+        from models.schemas import AxeCheck, AxeNode
+        from tests.test_accessibility_agent import contrast_rule
+
+        undecided = contrast_rule(AxeNode(target="div > p", context="Over image", any=[AxeCheck(
+            id="color-contrast", message="Element's background color could not be determined")]))
+        report = self.report(incomplete=[undecided])
+        text = category_text(report, "accessibility")
+
+        assert "Needs manual review" in text
+        assert "Not decided" in text
+        assert "Over image: Element's background color could not be determined" in text
+        assert "do not affect the score" in text
+        assert "No issues found" not in text
+        assert "No rule failed" in text
+        assert report.accessibility.score == 100
+
+    def test_methodology_names_the_engine_and_scoring_rule(self):
+        text = section(render(self.report()), 'id="methodology"', 'id="appendix"')
+        assert "Accessibility engine axe-core 4.14.1" in text
+        assert "deducting once per failing rule by its impact" in text
+
+    def test_axe_rule_ids_stay_in_the_appendix(self):
+        from tests.test_accessibility_agent import contrast_rule, image_rule
+
+        html = render(self.report([contrast_rule(), image_rule()]))
+        body = visible_text(html[:html.index('id="appendix"')])
+        body = re.sub(r"dequeuniversity\.com/\S+", "", body)  # the reference links
+        assert "image-alt" not in body and "color-contrast" not in body
+        assert "image-alt" in section(html, 'id="appendix"')

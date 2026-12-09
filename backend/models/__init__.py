@@ -1,7 +1,9 @@
 from .schemas import (
-    AccessibilityCheck,
-    AccessibilityFinding,
-    AccessibilityResult,
+    AxeCheck,
+    AxeNode,
+    AxeRuleResult,
+    AxeRun,
+    ManualReviewItem,
     AuditCategory,
     AuditJobResponse,
     AuditReport,
@@ -37,9 +39,11 @@ from .schemas import (
 )
 
 __all__ = [
-    "AccessibilityCheck",
-    "AccessibilityFinding",
-    "AccessibilityResult",
+    "AxeCheck",
+    "AxeNode",
+    "AxeRuleResult",
+    "AxeRun",
+    "ManualReviewItem",
     "AuditCategory",
     "AuditJobResponse",
     "AuditReport",

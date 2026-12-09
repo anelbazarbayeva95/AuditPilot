@@ -167,8 +167,15 @@ class _Group:
     members: list[Recommendation] = field(default_factory=list)
 
     @property
-    def occurrences(self) -> int:
+    def listed(self) -> int:
+        """Occurrences the report carries, one finding each."""
         return len(self.members)
+
+    @property
+    def occurrences(self) -> int:
+        """Every element observed. axe-core lists a bounded number per rule and
+        counts the rest in `Recommendation.occurrences`."""
+        return max([self.listed] + [m.occurrences or 0 for m in self.members])
 
 
 def build_report_context(url: str, report: StructuredAuditReport) -> dict[str, Any]:
@@ -500,6 +507,7 @@ def _category_view(view: _ReportView, name: str, cat: Optional[CategoryResult]) 
         "findings": [_finding_view(g, _locate(view, g)) for g in
                      sorted(_group_recommendations(cat.recommendations), key=_finding_sort_key)],
         "empty_message": _empty_message(cat, name),
+        "manual_review": _manual_review_view(cat),
         "insights": _insights(cat) if name in ("Copy", "Visual") else None,
         "metrics": _metrics(cat) if name == "Performance" else None,
         "opportunities": _opportunities(cat) if name == "Performance" else None,
@@ -522,6 +530,9 @@ def _empty_message(cat: CategoryResult, name: str = "") -> Optional[str]:
     # Performance findings are threshold breaches; Lighthouse's opportunities
     # are separate measurements and do feed the action plan. "No issues found"
     # beneath a list of measured savings would contradict both.
+    if cat.manual_review:
+        return ("No rule failed. The items under Needs manual review could not be decided "
+                "automatically, so this is not yet a clean result.")
     if name == "Performance" and (cat.raw_data or {}).get("opportunities"):
         return ("No metric crossed its threshold. The opportunities above are measured "
                 "improvements, and the action plan draws on them.")
@@ -610,7 +621,6 @@ def _finding_view(group: _Group, location: Optional[dict[str, Any]] = None) -> d
         ("Confidence", humanize(lead.confidence)) if lead.confidence else None,
     ]
     evidence = _evidence_rows(group)
-    shown = min(group.occurrences, _MAX_EXAMPLES_PER_FINDING)
     return {
         "title": group.title,
         "severity": lead.severity.value,
@@ -620,14 +630,53 @@ def _finding_view(group: _Group, location: Optional[dict[str, Any]] = None) -> d
         "description": lead.description,
         "provenance": _finding_provenance(lead),
         "standard": lead.wcag_criterion,
+        "reference": _reference(lead.help_url),
         "facts": [f for f in facts if f],
         "evidence": evidence,
-        "more": (f"{group.occurrences - shown} further occurrences listed in the Appendix."
-                 if evidence and group.occurrences > shown else None),
+        "more": _more_text(group, len(evidence)) if evidence else None,
         "ai_suggestion": lead.ai_suggestion,
         "validation": lead.validation,
         "location": location,
     }
+
+
+def _more_text(group: _Group, shown: int) -> Optional[str]:
+    """What the examples above leave out, and where to find it."""
+    parts = []
+    in_appendix = group.listed - shown
+    if in_appendix > 0:
+        parts.append(f"{pluralize(in_appendix, 'further occurrence')} listed in the Appendix.")
+    unlisted = group.occurrences - group.listed
+    if unlisted > 0:
+        parts.append(
+            f"{pluralize(unlisted, 'more element')} flagged by the same rule "
+            f"{'is' if unlisted == 1 else 'are'} counted but not listed; fixing the pattern above "
+            "usually fixes them too."
+        )
+    return " ".join(parts) or None
+
+
+def _reference(help_url: Optional[str]) -> Optional[dict[str, str]]:
+    """The rule's documentation, as a link with a readable label."""
+    if not help_url or not help_url.startswith("https://"):
+        return None
+    return {"href": help_url, "label": help_url.removeprefix("https://")}
+
+
+def _manual_review_view(cat: CategoryResult) -> list[dict[str, Any]]:
+    return [
+        {
+            "title": item.title,
+            "description": item.description,
+            "standard": item.wcag_criterion,
+            "count": pluralize(item.element_count, "element") if item.element_count else None,
+            "examples": item.examples,
+            "more": (f"and {item.element_count - len(item.examples)} more"
+                     if item.element_count > len(item.examples) and item.examples else None),
+            "reference": _reference(item.help_url),
+        }
+        for item in cat.manual_review
+    ]
 
 
 def _evidence_rows(group: _Group) -> list[dict[str, Optional[str]]]:
@@ -640,7 +689,10 @@ def _evidence_rows(group: _Group) -> list[dict[str, Optional[str]]]:
         ev = member.evidence
         if ev and ev.measured_value:
             rows.append({"code": f"Measured {ev.measured_value}"
-                         + (f" ({ev.threshold})" if ev.threshold else ""), "where": None})
+                         + (f" ({ev.threshold})" if ev.threshold else ""),
+                         "where": member.section,
+                         # A measurement on an element says which one.
+                         "element": str(member.context) if member.context and member.selector else None})
             continue
         code = (ev.dom_excerpt if ev and ev.dom_excerpt else None) \
             or (str(member.context) if member.context else None) \
@@ -787,6 +839,7 @@ def _methodology(view: _ReportView) -> dict[str, Any]:
             ("User agent", ctx.user_agent or "Not recorded"),
             ("Page-load condition", ctx.scraper_wait_until or "Not recorded"),
             ("Accessibility target", ctx.wcag_target),
+            ("Accessibility engine", ctx.accessibility_engine or "Not recorded"),
             ("Report version", ctx.report_version),
         ]
         perf = ctx.performance_run

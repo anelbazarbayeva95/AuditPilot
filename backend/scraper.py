@@ -9,15 +9,24 @@ renders the page once, and every analysis agent reads the result.
 
 from __future__ import annotations
 
+import logging
+
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from playwright.async_api import async_playwright
 
+from axe_runner import AxeError, run_axe
 from browser_defaults import DESKTOP_LOCALE, DESKTOP_USER_AGENT, DESKTOP_VIEWPORT
 from models.schemas import ButtonData, ImageData, InputData, LinkData, ScrapedPageData
 from url_safety import UnsafeURLError, ensure_public_url, guard_browser_context
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_TIMEOUT_MS = 30_000
+# Upper bound on waiting for the network to go quiet after DOMContentLoaded.
+SETTLE_TIMEOUT_MS = 5_000
+# What Methodology prints as the page-load condition; keep in step with _settle().
+SCRAPER_WAIT_UNTIL = "DOMContentLoaded, then network idle (up to 5 s) and webfonts loaded"
 
 _BUTTON_SELECTOR = "button, input[type='button'], input[type='submit'], [role='button']"
 _INPUT_SELECTOR = (
@@ -234,15 +243,7 @@ async def scrape_website(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> Scra
             if response is not None and response.status >= 400:
                 raise ScraperError(f"'{url}' responded with HTTP {response.status}")
 
-            # Recorded for the report's Methodology section: which URL was
-            # actually audited (redirects are common and change what "the
-            # page" means) and what it responded with.
-            return await _extract_page_data(
-                page,
-                url,
-                final_url=response.url if response is not None else None,
-                http_status=response.status if response is not None else None,
-            )
+            return await read_loaded_page(page, url, response)
     except ScraperError:
         raise
     except Exception as exc:  # noqa: BLE001 - normalize any unexpected failure
@@ -250,6 +251,60 @@ async def scrape_website(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> Scra
     finally:
         if browser is not None:
             await browser.close()
+
+
+async def read_loaded_page(page, url: str, response=None) -> ScrapedPageData:
+    """Everything the audit reads from a page that has already been navigated to.
+
+    Waits for it to settle, extracts the DOM data, then runs axe-core on the
+    same page. Split out of `scrape_website` so the evaluation harness
+    (`eval/run_sites.py`) runs exactly this sequence rather than a copy of it.
+    """
+    await _settle(page)
+
+    # Recorded for the report's Methodology section: which URL was actually
+    # audited (redirects are common and change what "the page" means) and
+    # what it responded with.
+    page_data = await _extract_page_data(
+        page,
+        url,
+        final_url=response.url if response is not None else None,
+        http_status=response.status if response is not None else None,
+    )
+    # Same page, same moment as the extraction above, so axe-core's findings
+    # and the rest of the report describe one DOM. A failure here is recorded,
+    # not raised: the other categories still stand, and the Accessibility
+    # agent reports that it couldn't run.
+    try:
+        page_data.axe = await run_axe(page)
+    except AxeError as exc:
+        logger.warning("scraper.axe_failed url=%s error=%s", url, exc)
+        page_data.axe_error = str(exc)
+    return page_data
+
+
+async def _settle(page) -> None:
+    """Let the page finish what it does right after DOMContentLoaded.
+
+    Client-rendered content, late stylesheets and webfonts change both what
+    the page says and how it looks, and axe-core's contrast checks read the
+    computed colours. Best-effort and bounded: a page that never goes
+    network-idle (analytics beacons, open sockets) is normal, not an error.
+    """
+    try:
+        await page.wait_for_load_state("networkidle", timeout=SETTLE_TIMEOUT_MS)
+    except Exception:  # noqa: BLE001 - a chatty page never goes idle
+        pass
+    try:
+        await page.evaluate(
+            """async () => {
+                if (document.fonts && document.fonts.ready) {
+                    await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2000))]);
+                }
+            }"""
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 async def _extract_page_data(

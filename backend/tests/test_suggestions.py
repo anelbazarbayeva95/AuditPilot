@@ -250,17 +250,28 @@ class TestFindingMatching:
     them silently switched this whole pass off when that happened.
     """
 
-    async def test_matches_real_agent_output(self):
-        """The titles and rule ids the agents actually emit today."""
-        from agents.accessibility import AccessibilityAgent
-        from models.schemas import ImageData
+    def test_matches_real_agent_output(self):
+        """The rule ids the Accessibility agent emits today (axe-core's)."""
+        from agents.accessibility import build_result
+        from models.schemas import AxeCheck, AxeNode, AxeRuleResult, AxeRun
 
-        page = make_page(images=[ImageData(src="https://example.com/hero.png", alt=None)])
-        result = await AccessibilityAgent().analyze("https://example.com", {"page_data": page})
+        image = AxeRuleResult(
+            id="image-alt", impact="critical", help="Images must have alternative text",
+            tags=["wcag2a", "wcag111"], node_count=1,
+            nodes=[AxeNode(target="img", selector="html > body > img",
+                           context="https://example.com/hero.png",
+                           any=[AxeCheck(id="has-alt", message="Element does not have an alt attribute")])],
+        )
+        title = AxeRuleResult(
+            id="document-title", impact="serious", help="Documents must have <title> element",
+            tags=["wcag2a", "wcag242"], node_count=1, nodes=[AxeNode(target="html")],
+        )
+        result = build_result(AxeRun(version="4.14.1", violations=[image, title]))
         alt_recs = [r for r in result.recommendations if _is_alt_text_finding(r)]
+        title_recs = [r for r in result.recommendations if _is_title_finding(r)]
 
-        assert len(alt_recs) == 1
-        assert alt_recs[0].rule_id == "missing_alt_text"
+        assert [r.context for r in alt_recs] == ["https://example.com/hero.png"]
+        assert [r.rule_id for r in title_recs] == ["document-title"]
 
     def test_rule_id_takes_precedence_over_title(self):
         rec = Recommendation(

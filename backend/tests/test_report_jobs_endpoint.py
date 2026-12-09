@@ -26,7 +26,7 @@ async def fake_scrape(url: str):
     return ScrapedPageData(url=url, title="Example")
 
 
-async def fake_screenshot(url: str) -> PageScreenshots:
+async def fake_screenshot(url: str, box_selectors=()) -> PageScreenshots:
     return PageScreenshots(full_page_png=b"full-page-bytes", viewport_png=b"viewport-bytes")
 
 

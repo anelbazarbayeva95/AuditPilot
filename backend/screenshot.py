@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from playwright.async_api import Error as PlaywrightError
@@ -38,24 +39,39 @@ NETWORK_IDLE_MS = 8_000
 # computes selectors for. A cap keeps a link-heavy page from bloating the job.
 _BOXED_ELEMENTS = f"img, h1, a[href], {_BUTTON_SELECTOR}, {_INPUT_SELECTOR}"
 MAX_ELEMENT_BOXES = 400
+# Selectors of elements axe-core flagged (any element type: a low-contrast
+# <span>, a <div role="button">), measured in addition to the candidates.
+MAX_EXTRA_BOXES = 200
 
 _ELEMENT_BOXES_SCRIPT = """
-([selectorList, limit]) => {
+([selectorList, limit, extras]) => {
     const W = window.innerWidth, H = window.innerHeight;
     const out = [];
-    for (const el of document.querySelectorAll(selectorList)) {
-        if (out.length >= limit) break;
+    const seen = new Set();
+    const measure = (el, selector) => {
+        if (!el || seen.has(selector)) return;
         const r = el.getBoundingClientRect();
-        if (r.width < 2 || r.height < 2) continue;
-        if (r.bottom <= 0 || r.top >= H || r.right <= 0 || r.left >= W) continue;
+        if (r.width < 2 || r.height < 2) return;
+        if (r.bottom <= 0 || r.top >= H || r.right <= 0 || r.left >= W) return;
         const style = getComputedStyle(el);
-        if (style.visibility === 'hidden' || Number(style.opacity) === 0) continue;
+        if (style.visibility === 'hidden' || Number(style.opacity) === 0) return;
         const left = Math.max(0, r.left), top = Math.max(0, r.top);
         const right = Math.min(W, r.right), bottom = Math.min(H, r.bottom);
+        seen.add(selector);
         out.push({
-            selector: window.__auditpilot__.computeSelector(el),
-            left: left / W, top: top / H, width: (right - left) / W, height: (bottom - top) / H,
+            selector, left: left / W, top: top / H, width: (right - left) / W, height: (bottom - top) / H,
         });
+    };
+    for (const el of document.querySelectorAll(selectorList)) {
+        if (out.length >= limit) break;
+        measure(el, window.__auditpilot__.computeSelector(el));
+    }
+    // Already computed by the scraper on the same page; resolved here, on
+    // this load, and kept under exactly that selector so findings match.
+    for (const selector of extras) {
+        let el = null;
+        try { el = document.querySelector(selector); } catch (e) { continue; }
+        measure(el, selector);
     }
     return out;
 }
@@ -86,12 +102,20 @@ class PageScreenshots:
     element_boxes: list[ElementBox] = field(default_factory=list)
 
 
-async def capture_screenshots(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> PageScreenshots:
+async def capture_screenshots(
+    url: str,
+    timeout_ms: int = DEFAULT_TIMEOUT_MS,
+    *,
+    box_selectors: Sequence[str] = (),
+) -> PageScreenshots:
     """Render `url` in a headless browser and capture full-page + viewport screenshots.
 
     Args:
         url: Fully-qualified URL to screenshot (validated upstream via Pydantic HttpUrl).
         timeout_ms: Navigation timeout in milliseconds.
+        box_selectors: Selectors of elements findings point at (computed by the
+            scraper) to measure for the element outlines, on top of the usual
+            candidates.
 
     Returns:
         A populated PageScreenshots instance.
@@ -166,7 +190,7 @@ async def capture_screenshots(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) ->
                 except PlaywrightError as exc:
                     logger.warning("screenshot.retry_failed url=%s error=%s", url, exc)
 
-            element_boxes = await measure_element_boxes(page)
+            element_boxes = await measure_element_boxes(page, box_selectors)
 
             duration = time.perf_counter() - started
             logger.info(
@@ -192,7 +216,7 @@ async def capture_screenshots(url: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) ->
             await browser.close()
 
 
-async def measure_element_boxes(page) -> list[ElementBox]:
+async def measure_element_boxes(page, extra_selectors: Sequence[str] = ()) -> list[ElementBox]:
     """Where each candidate element sits in the viewport, as just captured.
 
     Selectors come from the scraper's own computeSelector(), run on this page
@@ -204,7 +228,10 @@ async def measure_element_boxes(page) -> list[ElementBox]:
     try:
         await page.evaluate("window.scrollTo(0, 0)")
         await page.evaluate(_ELEMENT_HELPERS_SCRIPT)
-        raw = await page.evaluate(_ELEMENT_BOXES_SCRIPT, [_BOXED_ELEMENTS, MAX_ELEMENT_BOXES])
+        raw = await page.evaluate(
+            _ELEMENT_BOXES_SCRIPT,
+            [_BOXED_ELEMENTS, MAX_ELEMENT_BOXES, list(extra_selectors)[:MAX_EXTRA_BOXES]],
+        )
     except Exception as exc:  # noqa: BLE001 - annotation is optional evidence
         logger.debug("screenshot.element_boxes_skipped error=%s", exc)
         return []

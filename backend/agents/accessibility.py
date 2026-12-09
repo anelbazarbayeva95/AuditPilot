@@ -1,425 +1,378 @@
 """
-Accessibility agent (first real agent).
+Accessibility agent: axe-core's WCAG A/AA results, turned into findings.
 
-Runs a set of static, rule-based accessibility checks against scraped page
-data (no Gemini yet — that layer is added later to turn findings into
-richer, natural-language recommendations). Checks implemented:
+The scraper runs axe-core in the page it has already loaded (`axe_runner.py`)
+and stores the result on `ScrapedPageData.axe`. This agent doesn't test
+anything itself; it turns that result into the report's own terms:
 
-  - missing alt text on <img> elements
-  - multiple <h1> tags on one page
-  - buttons with no accessible name (empty buttons)
-  - form fields with no associated label
-  - missing/empty page <title>
+  - each element a failing rule flagged becomes a `Recommendation`, with the
+    rule's WCAG criterion, axe's reason, and AuditPilot's selector, landmark
+    and markup excerpt for that element
+  - each rule axe-core couldn't decide (`incomplete`) becomes a
+    `ManualReviewItem`: listed for a person to check, never scored
+  - the score deducts once per failing rule, by impact, and prints the
+    arithmetic (`scoring.score_rules_with_explanation`)
 
-`run_checks` is the pure, synchronous core (easy to unit test in isolation).
-`analyze` is the async BaseAgent-interface entrypoint the orchestrator calls;
-it wraps `run_checks` output into a CategoryResult.
+Previously this agent ran five hand-written checks. axe-core covers those
+five plus contrast, ARIA validity, link names, language and the rest of what
+can be tested automatically, it is the engine behind Lighthouse's
+accessibility score, and its rules are documented and versioned, so a finding
+can cite exactly which rule produced it.
+
+If axe-core didn't run, the agent raises, and the category reads "Analysis
+failed" rather than a clean score nobody measured.
 """
 
 from __future__ import annotations
 
-from typing import Any, Union
+import re
+from dataclasses import dataclass
+from typing import Any, Optional, Union
 
 from agents.base import BaseAgent
 from agents.prioritization import prioritize
-from agents.scoring import score_with_explanation
-from labels import humanize, normalize_page_text, pluralize
+from agents.scoring import score_rules_with_explanation
+from agents.wcag import cite_tags
+from labels import pluralize
 from models.schemas import (
-    AccessibilityCheck,
-    AccessibilityFinding,
-    AccessibilityResult,
     AuditCategory,
-    ButtonData,
+    AxeNode,
+    AxeRuleResult,
+    AxeRun,
     CategoryCoverage,
     CategoryResult,
     ConfidenceLevel,
     CoverageMethod,
     DetectionMethod,
     Evidence,
+    ManualReviewItem,
     Recommendation,
     ScrapedPageData,
     Severity,
 )
 
-# Each rule's WCAG 2.2 success criterion. This lives in the backend rather than
-# in frontend presentation code so the PDF, the API, and the UI all cite the
-# same criterion — a report that evaluates accessibility has to be able to say
-# which standard it is measuring against, in every output it produces.
-WCAG_BY_CHECK: dict[AccessibilityCheck, str] = {
-    AccessibilityCheck.MISSING_ALT_TEXT: "WCAG 1.1.1 — Non-text Content (Level A)",
-    AccessibilityCheck.MULTIPLE_H1: "WCAG 1.3.1 — Info and Relationships (Level A)",
-    AccessibilityCheck.EMPTY_BUTTON: "WCAG 4.1.2 — Name, Role, Value (Level A)",
-    AccessibilityCheck.MISSING_LABEL: "WCAG 3.3.2 — Labels or Instructions (Level A)",
-    AccessibilityCheck.MISSING_PAGE_TITLE: "WCAG 2.4.2 — Page Titled (Level A)",
+# axe-core's impact scale onto the report's severity scale. Same order, same
+# number of steps; the names differ only because the report predates axe.
+SEVERITY_BY_IMPACT: dict[str, Severity] = {
+    "critical": Severity.CRITICAL,
+    "serious": Severity.HIGH,
+    "moderate": Severity.MEDIUM,
+    "minor": Severity.LOW,
 }
 
-# What these five rules do *not* look at. Publishing this is the difference
-# between "70/100, accessibility assessed" and "70/100 across five automated
-# checks, with these areas untested" — only the second is a claim the audit can
-# actually support.
+# What automated testing can't establish, whichever engine runs it: published
+# estimates put automated coverage at somewhere between a third and just over
+# half of WCAG issues. These are the main areas left for a person.
 ACCESSIBILITY_NOT_COVERED = [
-    "Color contrast ratios",
-    "Keyboard focus order and focus visibility",
-    "Keyboard traps and skip links",
-    "ARIA role/state validity",
-    "Reading and tab order",
-    "Motion, animation, and time limits",
-    "Media captions and transcripts",
-    "Zoom, reflow, and text spacing",
+    "Keyboard operability, focus order and focus visibility",
+    "Keyboard traps",
+    "Screen reader announcements and reading order",
+    "Whether alt text and labels are accurate, not just present",
+    "Motion, animation and time limits",
+    "Media captions, transcripts and audio description",
+    "Zoom, reflow and text spacing",
+    "Error identification and recovery in forms",
+    "Pages other than the one audited, and states behind interaction",
 ]
+
+# Examples listed per manual-review item; the rest are counted.
+MANUAL_REVIEW_EXAMPLES = 5
 
 
 class AccessibilityAgent(BaseAgent):
     category = AuditCategory.ACCESSIBILITY
 
     async def analyze(self, url: str, context: dict[str, Any]) -> CategoryResult:
-        """BaseAgent entrypoint used by the orchestrator.
-
-        Expects `context["page_data"]` to be a ScrapedPageData instance or an
-        equivalent dict (e.g. from `orchestrator._scrape`).
-        """
+        """BaseAgent entrypoint. Expects `context["page_data"]` with an axe-core run attached."""
         page_data = _coerce_page_data(context.get("page_data"))
-        result = self.run_checks(page_data)
-        _, explanation = score_with_explanation(result.findings)
-
-        return CategoryResult(
-            category=self.category,
-            score=result.score,
-            score_explanation=explanation,
-            coverage=coverage(),
-            summary=_summarize(result),
-            recommendations=[_finding_to_recommendation(f) for f in result.findings],
-            raw_data=result.model_dump(),
-        )
-
-    def run_checks(self, page_data: ScrapedPageData) -> AccessibilityResult:
-        """Run all accessibility checks against `page_data` and return {score, findings}."""
-        findings: list[AccessibilityFinding] = []
-
-        findings.extend(self._check_missing_page_title(page_data))
-        findings.extend(self._check_multiple_h1(page_data))
-        findings.extend(self._check_missing_alt_text(page_data))
-        findings.extend(self._check_empty_buttons(page_data))
-        findings.extend(self._check_missing_labels(page_data))
-
-        findings = _dedupe(findings)
-        score, _ = score_with_explanation(findings)
-        return AccessibilityResult(
-            score=score, findings=findings, hidden_elements_skipped=_count_hidden(page_data)
-        )
-
-    # -- individual checks --------------------------------------------------
-
-    @staticmethod
-    def _check_missing_page_title(page_data: ScrapedPageData) -> list[AccessibilityFinding]:
-        if page_data.title and page_data.title.strip():
-            return []
-        return [
-            AccessibilityFinding(
-                check=AccessibilityCheck.MISSING_PAGE_TITLE,
-                severity=Severity.HIGH,
-                message="Page is missing a <title> element (or it is empty).",
-                wcag_criterion=WCAG_BY_CHECK[AccessibilityCheck.MISSING_PAGE_TITLE],
-            )
-        ]
-
-    @staticmethod
-    def _check_multiple_h1(page_data: ScrapedPageData) -> list[AccessibilityFinding]:
-        # Only the <h1>s a screen reader actually encounters. Inactive carousel
-        # slides, closed menus and the like are in the HTML but not in the
-        # accessibility tree, so they don't compete for "the page's heading".
-        exposed = page_data.exposed_h1_tags()
-        headings = [h for h in (normalize_page_text(t) for t in exposed) if h]
-        count = len(exposed)
-        if count <= 1:
-            return []
-        preview = _h1_preview(headings)
-        return [
-            AccessibilityFinding(
-                check=AccessibilityCheck.MULTIPLE_H1,
-                severity=Severity.MEDIUM,
-                message=(
-                    f"Page has {count} <h1> tags{preview}; screen reader users rely on a "
-                    "single <h1> to understand the page's main topic."
-                ),
-                context=", ".join(headings[:5]),
-                wcag_criterion=WCAG_BY_CHECK[AccessibilityCheck.MULTIPLE_H1],
-            )
-        ]
-
-    @staticmethod
-    def _check_missing_alt_text(page_data: ScrapedPageData) -> list[AccessibilityFinding]:
-        findings = []
-        for image in _exposed(page_data.images):
-            # `alt is None` means the attribute is absent entirely (bad).
-            # `alt == ""` means alt="" is present, which is valid for
-            # intentionally decorative images, so it is not flagged.
-            if image.alt is None:
-                findings.append(
-                    AccessibilityFinding(
-                        check=AccessibilityCheck.MISSING_ALT_TEXT,
-                        severity=Severity.HIGH,
-                        message=f"Image '{image.src}' is missing an alt attribute.",
-                        context=image.src,
-                        selector=image.selector,
-                        section=image.section,
-                        wcag_criterion=WCAG_BY_CHECK[AccessibilityCheck.MISSING_ALT_TEXT],
-                        dom_excerpt=image.dom_excerpt,
-                    )
-                )
-        return findings
-
-    @staticmethod
-    def _check_empty_buttons(page_data: ScrapedPageData) -> list[AccessibilityFinding]:
-        findings = []
-        for index, button in enumerate(page_data.buttons):
-            if button.hidden_from_at:
-                continue
-            if not _has_no_accessible_name(button):
-                continue
-            # Prefer the scraper's real computed CSS selector (handles
-            # nesting properly); _describe_button is only a fallback for
-            # the rare case a selector couldn't be computed.
-            locator = button.selector or _describe_button(button, index)
-            findings.append(
-                AccessibilityFinding(
-                    check=AccessibilityCheck.EMPTY_BUTTON,
-                    severity=Severity.HIGH,
-                    # Plain words in the message; the selector lives in
-                    # `selector`/`context`, where the report shows it as code.
-                    message=f"{_button_phrase(button)} has no accessible name.",
-                    context=locator,
-                    selector=button.selector,
-                    section=button.section,
-                    wcag_criterion=WCAG_BY_CHECK[AccessibilityCheck.EMPTY_BUTTON],
-                    dom_excerpt=button.dom_excerpt,
-                    accessible_name_computation=_ACCESSIBLE_NAME_TRACE,
-                )
-            )
-        return findings
-
-    @staticmethod
-    def _check_missing_labels(page_data: ScrapedPageData) -> list[AccessibilityFinding]:
-        findings = []
-        for field in _exposed(page_data.inputs):
-            if field.has_label:
-                continue
-            identifier = field.name or field.id or field.type
-            message, severity, outcome = _label_finding_text(field, identifier)
-            findings.append(
-                AccessibilityFinding(
-                    check=AccessibilityCheck.MISSING_LABEL,
-                    severity=severity,
-                    message=message,
-                    context=identifier,
-                    selector=field.selector,
-                    section=field.section,
-                    dom_excerpt=field.dom_excerpt,
-                    wcag_criterion=WCAG_BY_CHECK[AccessibilityCheck.MISSING_LABEL],
-                    accessible_name_computation=(
-                        "no <label for>, no wrapping <label>, no aria-label, no aria-labelledby "
-                        f"-> {outcome}"
-                    ),
-                )
-            )
-        return findings
+        axe = page_data.axe
+        if axe is None:
+            reason = page_data.axe_error or "no result was recorded"
+            raise RuntimeError(f"axe-core could not run on this page ({reason}).")
+        return build_result(axe)
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+def build_result(axe: AxeRun) -> CategoryResult:
+    """The Accessibility category from an axe-core run (pure; no browser)."""
+    rules = [_ScoredRule.of(rule) for rule in axe.violations]
+    score, explanation = score_rules_with_explanation(rules)
+    recommendations = [rec for rule in axe.violations for rec in rule_recommendations(rule)]
+    manual = [manual_review_item(rule) for rule in axe.incomplete]
 
-def _label_finding_text(field, identifier: str) -> tuple[str, Severity, str]:
-    """Message, severity and name-computation outcome for an unlabelled field.
-
-    A field with a title or placeholder isn't nameless: browsers fall back to
-    those, and axe-core accepts them. It's still a weaker label (a placeholder
-    disappears as soon as the user types; a title is a hover tooltip), so it's
-    reported at low severity and the finding says which fallback supplied the
-    name instead of claiming the name is empty.
-    """
-    if field.title:
-        return (
-            f"Form field '{identifier}' ({field.type}) has no label; its only name is its "
-            f'title attribute ("{field.title}"), which sighted users see only on hover.',
-            Severity.LOW,
-            f'name falls back to title="{field.title}"',
-        )
-    if field.placeholder:
-        return (
-            f"Form field '{identifier}' ({field.type}) has no label; its only name is its "
-            f'placeholder ("{field.placeholder}"), which disappears once the user starts typing.',
-            Severity.LOW,
-            f'name falls back to placeholder="{field.placeholder}"',
-        )
-    return (
-        f"Form field '{identifier}' ({field.type}) has no associated label.",
-        Severity.MEDIUM,
-        "accessible name is empty",
+    return CategoryResult(
+        category=AuditCategory.ACCESSIBILITY,
+        score=score,
+        score_explanation=explanation,
+        coverage=coverage(axe),
+        summary=_summarize(axe, manual),
+        recommendations=recommendations,
+        manual_review=manual,
+        raw_data={
+            "engine": "axe-core",
+            "version": axe.version,
+            "tags": list(axe.tags),
+            "rules_run": axe.rules_run,
+            "rules_applicable": axe.rules_applicable,
+            "rules_passed": axe.rules_passed,
+            "rules_failed": [
+                {"id": rule.id, "impact": rule.impact, "elements": rule.node_count}
+                for rule in axe.violations
+            ],
+            "rules_needing_review": [
+                {"id": rule.id, "elements": rule.node_count} for rule in axe.incomplete
+            ],
+        },
     )
 
 
-# The name-resolution order this finding rules out, spelled out for a reader
-# who has to fix it. Only emitted for buttons the scraper actually evaluated
-# against all of these sources.
-_ACCESSIBLE_NAME_TRACE = (
-    "no aria-labelledby, no aria-label, no text content, no value, no title "
-    "-> accessible name is empty"
-)
+# ---------------------------------------------------------------------------
+# Findings
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class _ScoredRule:
+    """What the scorer needs from a failing rule."""
+
+    label: str
+    severity: Severity
+    element_count: int
+
+    @classmethod
+    def of(cls, rule: AxeRuleResult) -> "_ScoredRule":
+        return cls(label=_rule_label(rule), severity=severity_of(rule.impact), element_count=rule.node_count)
 
 
-def _has_no_accessible_name(button: ButtonData) -> bool:
-    """True when the button exposes no accessible name at all.
+def severity_of(impact: Optional[str]) -> Severity:
+    """axe impact to report severity. A rule axe didn't rate counts as moderate."""
+    return SEVERITY_BY_IMPACT.get(impact or "", Severity.MEDIUM)
 
-    Prefers the scraper's `accessible_name`, which resolves the real precedence
-    order (aria-labelledby > aria-label > content > value > title). Falls back
-    to `text` for payloads captured before that field existed — `None` there
-    means "not computed", which is not the same as "empty".
+
+def rule_recommendations(rule: AxeRuleResult) -> list[Recommendation]:
+    """One finding per element the rule flagged (as many as axe-core listed)."""
+    criterion = cite_tags(rule.tags)
+    # The rule id stays out of the prose (it's in the appendix and the
+    # reference link); the rule's own title says which check to look for.
+    validation = (
+        "Re-run this audit, or axe DevTools on the page, and confirm this element is no longer "
+        "reported under this rule."
+    )
+    findings = []
+    for node in rule.nodes:
+        measured, threshold = _measurement(rule.id, node)
+        evidence = None
+        if node.dom_excerpt or node.html or measured:
+            evidence = Evidence(
+                dom_excerpt=node.dom_excerpt or node.html,
+                measured_value=measured,
+                threshold=threshold,
+            )
+        findings.append(
+            prioritize(
+                Recommendation(
+                    title=rule.help,
+                    description=_node_description(rule, node, measured, threshold),
+                    severity=severity_of(node.impact or rule.impact),
+                    category=AuditCategory.ACCESSIBILITY,
+                    context=node.context or node.selector or node.target,
+                    selector=node.selector,
+                    section=node.section,
+                    wcag_criterion=criterion,
+                    help_url=rule.help_url,
+                    rule_id=rule.id,
+                    # axe-core's violations are deterministic results on the
+                    # rendered DOM; undecidable cases went to manual review.
+                    detection=DetectionMethod.AUTOMATED,
+                    confidence=ConfidenceLevel.HIGH,
+                    validation=validation,
+                    # Every element the rule flagged, including any past
+                    # the listed ones, so a renderer can say "20 of 45".
+                    occurrences=rule.node_count,
+                    evidence=evidence,
+                )
+            )
+        )
+    return findings
+
+
+def manual_review_item(rule: AxeRuleResult) -> ManualReviewItem:
+    """A rule axe-core couldn't decide, with a few of the elements and its reason for each."""
+    examples = []
+    for node in rule.nodes[:MANUAL_REVIEW_EXAMPLES]:
+        where = node.context or node.selector or node.target or "an element"
+        reason = _first_message(node)
+        examples.append(f"{where}: {reason}" if reason else where)
+    return ManualReviewItem(
+        rule_id=rule.id,
+        title=rule.help,
+        description=_sentence(rule.description),
+        wcag_criterion=cite_tags(rule.tags),
+        help_url=rule.help_url,
+        element_count=rule.node_count,
+        examples=examples,
+    )
+
+
+def _node_description(
+    rule: AxeRuleResult, node: AxeNode, measured: Optional[str], threshold: Optional[str]
+) -> str:
+    """What's wrong with this element, from axe-core's own result for it."""
+    if measured and threshold:
+        return f"Text contrast is {measured}; WCAG requires {threshold} for text of this size and weight."
+    reasons = _reasons(node)
+    requirement = _sentence(rule.description)
+    if not reasons:
+        return requirement
+    return f"{requirement} {reasons}"
+
+
+# axe-core's own check messages are full sentences ("aria-labelledby attribute
+# does not exist, references elements that do not exist or references elements
+# that are empty"); listing five of them makes a paragraph nobody reads. The
+# common name-and-label checks get a short phrase instead. Any other check
+# keeps axe's message.
+_SHORT_CHECK = {
+    "has-alt": "no alt attribute",
+    "alt-space-value": "alt is only whitespace",
+    "aria-label": "no aria-label",
+    "aria-labelledby": "no aria-labelledby",
+    "non-empty-title": "no title attribute",
+    "non-empty-alt": "no non-empty alt",
+    "non-empty-value": "no value",
+    "non-empty-placeholder": "no placeholder",
+    "presentational-role": 'not marked decorative (role="none" or "presentation")',
+    "has-visible-text": "no text a screen reader can read",
+    "button-has-visible-text": "no text a screen reader can read",
+    "implicit-label": "no wrapping <label>",
+    "explicit-label": "no <label for>",
+    "doc-has-title": "no non-empty <title>",
+    "has-lang": "no lang attribute",
+    "focusable-no-name": "focusable but has no accessible name",
+}
+
+
+def _check_text(check) -> str:
+    return _SHORT_CHECK.get(check.id) or _lower_first(check.message.rstrip("."))
+
+
+def _reasons(node: AxeNode) -> str:
+    """axe-core's failed checks for one element, as one sentence.
+
+    `any` checks are alternatives (the element fails if none is satisfied),
+    `all` and `none` checks must each pass, which is how axe-core words its
+    own failure summary.
     """
-    if button.accessible_name is not None:
-        return not button.accessible_name.strip()
-    return not button.text or not button.text.strip()
+    any_msgs = [_check_text(c) for c in node.any if c.message or c.id in _SHORT_CHECK]
+    must_msgs = [_check_text(c) for c in node.all + node.none if c.message or c.id in _SHORT_CHECK]
+    parts = []
+    if any_msgs:
+        lead = "Found" if len(any_msgs) == 1 else "No accepted way to pass is present"
+        parts.append(f"{lead}: " + "; ".join(any_msgs) + ".")
+    if must_msgs:
+        parts.append("Found: " + "; ".join(must_msgs) + ".")
+    return " ".join(parts)
 
 
-def coverage() -> CategoryCoverage:
-    """The checks this agent runs, and the ones it explicitly does not."""
+# axe-core's colour-contrast data, kept by axe_runner as scalars.
+_CONTRAST_RULES = {"color-contrast", "color-contrast-enhanced"}
+
+
+def _measurement(rule_id: str, node: AxeNode) -> tuple[Optional[str], Optional[str]]:
+    """(measured value, threshold) for rules that measure something, else (None, None)."""
+    if rule_id not in _CONTRAST_RULES:
+        return None, None
+    for check in node.any + node.all + node.none:
+        data = check.data or {}
+        ratio, expected = data.get("contrastRatio"), data.get("expectedContrastRatio")
+        if not isinstance(ratio, (int, float)) or not expected:
+            continue
+        detail = [f"{data['fgColor']} text on {data['bgColor']}"] if data.get("fgColor") and data.get("bgColor") else []
+        if data.get("fontSize"):
+            detail.append(str(data["fontSize"]))
+        if data.get("fontWeight"):
+            detail.append(f"{data['fontWeight']} weight")
+        measured = f"{ratio:g}:1" + (f" ({', '.join(detail)})" if detail else "")
+        return measured, f"at least {expected}"
+    return None, None
+
+
+def _first_message(node: AxeNode) -> Optional[str]:
+    for check in node.any + node.all + node.none:
+        if check.message:
+            return check.message
+    return None
+
+
+def _rule_label(rule: AxeRuleResult) -> str:
+    """How a rule is named in the score arithmetic: its help text, lower-cased."""
+    return _lower_first(rule.help.rstrip("."))
+
+
+def _sentence(text: str) -> str:
+    text = (text or "").strip()
+    if not text:
+        return ""
+    text = text[0].upper() + text[1:]
+    return text if text.endswith((".", "!", "?")) else text + "."
+
+
+_ACRONYM = re.compile(r"^[A-Z]{2,}")
+
+
+def _lower_first(text: str) -> str:
+    """'Element has no title' -> 'element has no title'; 'ARIA ...' stays."""
+    text = text.strip()
+    if not text or _ACRONYM.match(text):
+        return text
+    return text[0].lower() + text[1:]
+
+
+# ---------------------------------------------------------------------------
+# Coverage and summary
+# ---------------------------------------------------------------------------
+
+def coverage(axe: Optional[AxeRun] = None) -> CategoryCoverage:
+    """What axe-core tested on this page, and what automated testing can't."""
+    if axe is None:
+        checks_run = ["axe-core WCAG 2.0, 2.1 and 2.2 Level A and AA rules"]
+    else:
+        checks_run = [
+            f"{pluralize(axe.rules_run, 'axe-core ' + axe.version + ' rule')} for WCAG 2.0, 2.1 "
+            f"and 2.2 Levels A and AA; {axe.rules_applicable} applied to elements on this page"
+        ]
     return CategoryCoverage(
-        checks_run=[humanize(check) for check in AccessibilityCheck],
+        checks_run=checks_run,
         checks_not_covered=list(ACCESSIBILITY_NOT_COVERED),
         method=CoverageMethod.AUTOMATED,
         notes=(
-            "Automated static checks against the rendered DOM of a single URL. No manual "
-            "verification pass, no assistive-technology testing."
+            "axe-core run on the rendered DOM of a single URL at one viewport. Rules it could not "
+            "decide are listed for manual review and not scored. No assistive-technology testing."
         ),
     )
 
 
-def _dedupe(findings: list[AccessibilityFinding]) -> list[AccessibilityFinding]:
-    """Drop findings that point at the same element with the same check.
-
-    Distinct elements are distinct findings and are all kept — eight empty
-    buttons are eight real problems, not one. This only removes genuine
-    repeats, which can happen when a page nests one matched element inside
-    another (a [role="button"] wrapping a <button>) so both resolve to the same
-    computed selector. Findings with no selector are element-independent
-    (page-level checks) and are never merged on identity alone.
-    """
-    seen: set[tuple[object, str]] = set()
-    deduped: list[AccessibilityFinding] = []
-    for finding in findings:
-        if finding.selector:
-            key = (finding.check, finding.selector)
-            if key in seen:
-                continue
-            seen.add(key)
-        deduped.append(finding)
-    return deduped
-
-
-_SECTION_PHRASE = {
-    "Header": "in the header",
-    "Navigation": "in the navigation",
-    "Footer": "in the footer",
-    "Main content": "in the main content",
-}
-
-
-def _button_phrase(button: ButtonData) -> str:
-    """'An icon-only button in the header': what and where, from real DOM data only."""
-    excerpt = (button.dom_excerpt or "").lower()
-    kind = "An icon-only button" if ("<svg" in excerpt or "<img" in excerpt) else "A button"
-    where = _SECTION_PHRASE.get(button.section or "", "on the page")
-    return f"{kind} {where}"
-
-
-def _describe_button(button: ButtonData, index: int) -> str:
-    """Best real, non-fabricated identifier for a button with no accessible
-    name. Prefers a real `id`/`class` attribute actually captured off the
-    live DOM (see scraper.py) — never invents a selector — and only falls
-    back to the button's position on the page when neither is present."""
-    if button.id:
-        return f"#{button.id}"
-    if button.class_name:
-        first_class = button.class_name.split()[0]
-        return f".{first_class}"
-    kind = button.button_type or "button"
-    return f"{kind} #{index + 1} on the page"
-
-
-def _h1_preview(h1_tags: list[str]) -> str:
-    """' (e.g. \\'A\\', \\'B\\')' suffix naming the actual duplicate <h1> texts,
-    so the finding says what those headings are rather than just how many
-    there are. Empty string if there's nothing usable to preview."""
-    preview = [tag for tag in h1_tags[:3] if tag.strip()]
-    if not preview:
-        return ""
-    quoted = ", ".join(f"'{tag}'" for tag in preview)
-    return f" (e.g. {quoted})"
-
-
-def _summarize(result: AccessibilityResult) -> str:
-    checks = len(AccessibilityCheck)
-    if not result.findings:
-        summary = (
-            f"No issues found across the {pluralize(checks, 'automated check')} performed. "
-            "See Methodology for what these checks do not cover."
-        )
+def _summarize(axe: AxeRun, manual: list[ManualReviewItem]) -> str:
+    applied = f"the {pluralize(axe.rules_applicable, 'axe-core rule')} that applied to this page"
+    if not axe.violations:
+        summary = f"No failures across {applied}."
     else:
+        elements = sum(rule.node_count for rule in axe.violations)
         summary = (
-            f"{pluralize(len(result.findings), 'accessibility issue')} found across the "
-            f"{pluralize(checks, 'automated check')} performed."
+            f"{pluralize(len(axe.violations), 'rule')} failed, on "
+            f"{pluralize(elements, 'element')}, out of {applied}."
         )
-    if result.hidden_elements_skipped:
+    listed = max((len(rule.nodes) for rule in axe.violations), default=0)
+    if any(rule.node_count > len(rule.nodes) for rule in axe.violations):
         summary += (
-            f" {pluralize(result.hidden_elements_skipped, 'element')} hidden from assistive "
-            "technology at audit time (such as closed menus or inactive slides) "
-            f"{'was' if result.hidden_elements_skipped == 1 else 'were'} not checked."
+            f" Findings list at most {listed} elements per rule; the element count includes "
+            "every one axe-core flagged."
         )
+    if manual:
+        summary += f" {pluralize(len(manual), 'rule')} could not be decided automatically and "
+        summary += "need" if len(manual) != 1 else "needs"
+        summary += " a manual check."
+    if not axe.violations:
+        summary += " See Methodology for what automated testing does not cover."
     return summary
-
-
-def _exposed(elements: list) -> list:
-    """Elements a screen reader can reach. `hidden_from_at=None` (not computed,
-    e.g. an older payload) counts as exposed, which keeps the old behaviour."""
-    return [el for el in elements if not el.hidden_from_at]
-
-
-def _count_hidden(page_data: ScrapedPageData) -> int:
-    """How many checkable elements were skipped as hidden, for the summary."""
-    return (
-        sum(1 for el in page_data.images if el.hidden_from_at)
-        + sum(1 for el in page_data.buttons if el.hidden_from_at)
-        + sum(1 for el in page_data.inputs if el.hidden_from_at)
-        + len(page_data.h1_tags) - len(page_data.exposed_h1_tags())
-    )
-
-
-def _finding_to_recommendation(finding: AccessibilityFinding) -> Recommendation:
-    evidence = None
-    if finding.dom_excerpt or finding.accessible_name_computation:
-        evidence = Evidence(
-            dom_excerpt=finding.dom_excerpt,
-            accessible_name_computation=finding.accessible_name_computation,
-        )
-    return prioritize(
-        Recommendation(
-            title=humanize(finding.check),
-            description=finding.message,
-            severity=finding.severity,
-            category=AuditCategory.ACCESSIBILITY,
-            context=finding.context,
-            selector=finding.selector,
-            section=finding.section,
-            ai_suggestion=finding.ai_suggestion,
-            wcag_criterion=finding.wcag_criterion,
-            rule_id=finding.check.value,
-            # These are deterministic checks against the rendered DOM, not
-            # judgment calls — the report needs to be able to say so.
-            detection=DetectionMethod.AUTOMATED,
-            confidence=ConfidenceLevel.HIGH,
-            evidence=evidence,
-        )
-    )
 
 
 def _coerce_page_data(page_data: Union[ScrapedPageData, dict, None]) -> ScrapedPageData:

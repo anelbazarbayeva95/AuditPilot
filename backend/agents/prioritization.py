@@ -62,6 +62,34 @@ _EFFORT_BY_RULE: dict[str, EffortLevel] = {
     "slow_lcp": EffortLevel.INVOLVED,
     "slow_inp": EffortLevel.INVOLVED,
     "low_performance_score": EffortLevel.INVOLVED,
+    # axe-core rules whose fix is an attribute or a text edit on the element
+    # itself. Rules not listed (contrast, ARIA structure, focus) can mean a
+    # design-token change or a component rework, so they keep the middle tier.
+    "image-alt": EffortLevel.QUICK,
+    "input-image-alt": EffortLevel.QUICK,
+    "area-alt": EffortLevel.QUICK,
+    "role-img-alt": EffortLevel.QUICK,
+    "svg-img-alt": EffortLevel.QUICK,
+    "object-alt": EffortLevel.QUICK,
+    "button-name": EffortLevel.QUICK,
+    "input-button-name": EffortLevel.QUICK,
+    "link-name": EffortLevel.QUICK,
+    "aria-command-name": EffortLevel.QUICK,
+    "aria-input-field-name": EffortLevel.QUICK,
+    "aria-toggle-field-name": EffortLevel.QUICK,
+    "aria-progressbar-name": EffortLevel.QUICK,
+    "aria-meter-name": EffortLevel.QUICK,
+    "aria-tooltip-name": EffortLevel.QUICK,
+    "aria-dialog-name": EffortLevel.QUICK,
+    "frame-title": EffortLevel.QUICK,
+    "label": EffortLevel.QUICK,
+    "select-name": EffortLevel.QUICK,
+    "document-title": EffortLevel.QUICK,
+    "html-has-lang": EffortLevel.QUICK,
+    "html-lang-valid": EffortLevel.QUICK,
+    "valid-lang": EffortLevel.QUICK,
+    "meta-viewport": EffortLevel.QUICK,
+    "duplicate-id-aria": EffortLevel.QUICK,
 }
 
 # How a reader confirms the fix actually landed — the audit's own re-test is

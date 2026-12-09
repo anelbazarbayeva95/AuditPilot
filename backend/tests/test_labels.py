@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from labels import humanize, normalize_page_text, pluralize
-from models.schemas import AccessibilityCheck, CopyDimension, PerformanceCheck
+from models.schemas import CopyDimension, PerformanceCheck, SEOCheck, VisualDimension
 
 
 class TestHumanize:
@@ -25,7 +25,8 @@ class TestHumanize:
 
     def test_accepts_enums_directly(self):
         assert humanize(CopyDimension.VALUE_PROPOSITION_CLARITY) == "Value proposition clarity"
-        assert humanize(AccessibilityCheck.EMPTY_BUTTON) == "Button with no accessible name"
+        # Older reports still carry the hand-written accessibility check ids.
+        assert humanize("empty_button") == "Button with no accessible name"
         assert humanize(PerformanceCheck.SLOW_LCP).startswith("Slow LCP")
 
     def test_unknown_identifier_falls_back_to_sentence_case(self):
@@ -36,7 +37,7 @@ class TestHumanize:
 
     def test_every_check_and_dimension_has_a_real_label(self):
         """No enum the agents can emit may reach a reader as a machine name."""
-        for enum in (AccessibilityCheck, CopyDimension, PerformanceCheck):
+        for enum in (SEOCheck, CopyDimension, PerformanceCheck, VisualDimension):
             for member in enum:
                 label = humanize(member)
                 assert "_" not in label, f"{member} rendered as {label!r}"

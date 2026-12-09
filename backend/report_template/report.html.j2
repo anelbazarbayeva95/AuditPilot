@@ -311,6 +311,7 @@
         <p class="label">Detected</p>
         {% for row in f.evidence %}
         <p class="evidence-row"><code>{{ row.code }}</code>{% if row.where %} <span class="region">{{ row.where }}</span>{% endif %}</p>
+        {% if row.element %}<p class="meta">Element: “{{ row.element }}”</p>{% endif %}
         {% if row.name %}<p class="meta">Accessible name: {{ row.name }}</p>{% endif %}
         {% endfor %}
         {% if f.more %}<p class="meta">{{ f.more }}</p>{% endif %}
@@ -326,10 +327,32 @@
       <div class="suggestion"><p class="label">Suggested replacement · AI-generated, review before use</p><p>{{ f.ai_suggestion }}</p></div>
       {% endif %}
       {% if f.validation %}<p class="meta"><strong>How to validate:</strong> {{ f.validation }}</p>{% endif %}
+      {% if f.reference %}<p class="meta"><strong>Rule reference:</strong> <a href="{{ f.reference.href }}">{{ f.reference.label }}</a></p>{% endif %}
     </article>
     {% endfor %}
     {% else %}
     <p class="empty">{{ section.empty_message }}</p>
+    {% endif %}
+
+    {% if section.manual_review %}
+    <div class="manual-review">
+      <h3>Needs manual review</h3>
+      <p class="meta">The automated engine could not decide these rules on this page, for example text over an image whose contrast it cannot measure. They are not counted as failures and do not affect the score; each needs a person to check.</p>
+      {% for m in section.manual_review %}
+      <div class="review-item">
+        <p class="review-title"><span class="chip withheld">Not decided</span> <strong>{{ m.title }}</strong>{% if m.count %} <span class="count">{{ m.count }}</span>{% endif %}</p>
+        {% if m.description %}<p>{{ m.description }}</p>{% endif %}
+        {% if m.examples %}
+        <ul class="review-examples">
+          {% for ex in m.examples %}<li><code>{{ ex }}</code></li>{% endfor %}
+          {% if m.more %}<li class="muted">{{ m.more }}</li>{% endif %}
+        </ul>
+        {% endif %}
+        <p class="facts">{% if m.standard %}<span class="standard">{{ m.standard }}</span>{% endif %}</p>
+        {% if m.reference %}<p class="meta"><strong>Rule reference:</strong> <a href="{{ m.reference.href }}">{{ m.reference.label }}</a></p>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
     {% endif %}
     {% endif %}
   </section>
@@ -353,7 +376,7 @@
   <p>Categories are weighted by user and business impact: {{ methodology.weights }}. Categories without a score are excluded and the remaining weights renormalized.</p>
   {% endif %}
   {% if methodology.score_explanation %}<p class="meta">{{ methodology.score_explanation }}</p>{% endif %}
-  <p>Rule-based categories start at 100 and deduct per finding by severity, with a cap per check so one repeated issue cannot zero a category on its own. A category containing an unresolved critical failure is capped at 50. Performance reports Lighthouse's own score, and the AI-assisted categories report the model's holistic score — neither is deduction-based, and both are labelled as such.</p>
+  <p>Accessibility runs axe-core's WCAG A and AA rules and starts at 100, deducting once per failing rule by its impact — critical 15, serious (shown as high) 10, moderate (medium) 5, minor (low) 2 — however many elements the rule flags; the element count is printed beside each deduction. Rules axe-core could not decide are listed for manual review and never scored. SEO starts at 100 and deducts per finding by severity, with a cap per check so one repeated issue cannot zero it on its own. A category containing an unresolved critical failure is capped at 50. Performance reports Lighthouse's own score, and the AI-assisted categories report the model's holistic score — neither is deduction-based, and both are labelled as such.</p>
 
   {% if methodology.coverage %}
   <h2>Coverage by category</h2>

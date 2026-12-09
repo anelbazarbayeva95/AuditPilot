@@ -293,6 +293,14 @@ class ScrapedPageData(BaseModel):
         description="Visible text of the page's <main> (or <body>), whitespace-collapsed and "
         "truncated. innerText, so content hidden at audit time is excluded.",
     )
+    axe: Optional["AxeRun"] = Field(
+        default=None,
+        description="axe-core's evaluation of this same rendered page. None when it didn't run "
+        "(see axe_error); the Accessibility agent then reports that rather than a score.",
+    )
+    axe_error: Optional[str] = Field(
+        default=None, description="Why axe-core couldn't run on the page, if it couldn't."
+    )
 
     def exposed_h1_tags(self) -> list[str]:
         """h1_tags minus hidden_h1_tags: the headings a visitor or screen reader meets.
@@ -311,67 +319,107 @@ class ScrapedPageData(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Accessibility agent
+# Accessibility agent (axe-core)
 # ---------------------------------------------------------------------------
 
-class AccessibilityCheck(str, Enum):
-    """Identifiers for each rule the AccessibilityAgent evaluates."""
+class AxeCheck(BaseModel):
+    """One of the checks axe-core ran on an element, with its own message."""
 
-    MISSING_ALT_TEXT = "missing_alt_text"
-    MULTIPLE_H1 = "multiple_h1"
-    EMPTY_BUTTON = "empty_button"
-    MISSING_LABEL = "missing_label"
-    MISSING_PAGE_TITLE = "missing_page_title"
-
-
-class AccessibilityFinding(BaseModel):
-    """A single accessibility issue detected on the page."""
-
-    check: AccessibilityCheck
-    severity: Severity
-    message: str
-    context: Optional[str] = Field(
-        default=None, description="Offending element/value, e.g. an image src or field name"
+    id: str
+    message: str = ""
+    data: Optional[dict] = Field(
+        default=None,
+        description="Scalar measurements axe recorded for the check, e.g. a colour-contrast "
+        "check's contrastRatio, fgColor, bgColor, fontSize, expectedContrastRatio.",
     )
+
+
+class AxeNode(BaseModel):
+    """One element a rule flagged, as axe-core reported it, plus AuditPilot's own locators."""
+
+    target: Optional[str] = Field(
+        default=None, description="axe-core's own selector for the element (iframe/shadow paths joined)."
+    )
+    html: Optional[str] = Field(default=None, description="axe-core's excerpt of the element's markup.")
+    impact: Optional[str] = None
+    failure_summary: Optional[str] = None
+    any: list[AxeCheck] = Field(default_factory=list)
+    all: list[AxeCheck] = Field(default_factory=list)
+    none: list[AxeCheck] = Field(default_factory=list)
     selector: Optional[str] = Field(
-        default=None, description="Real CSS selector for the offending element, if this check is element-level."
-    )
-    section: Optional[str] = Field(
-        default=None, description="Nearest real landmark (Header/Navigation/Footer/Main content), if known."
-    )
-    wcag_criterion: Optional[str] = Field(
         default=None,
-        description="The WCAG success criterion this check maps to, e.g. "
-        "'WCAG 4.1.2 — Name, Role, Value'. Set from a fixed per-check map, never inferred.",
+        description="AuditPilot's computed selector for the same element, so findings, element "
+        "boxes and the rest of the report use one locator scheme. None for elements inside "
+        "iframes or shadow roots, which a single document selector can't reach.",
     )
-    dom_excerpt: Optional[str] = Field(
-        default=None, description="Truncated real outerHTML of the offending element, if element-level."
-    )
-    accessible_name_computation: Optional[str] = Field(
-        default=None,
-        description="Plain-language trace of how the accessible name resolved to nothing, e.g. "
-        "'no aria-labelledby, no aria-label, no text content, no value, no title'. Only set for "
-        "name-related checks, and derived entirely from attributes actually captured.",
-    )
-    ai_suggestion: Optional[str] = Field(
-        default=None,
-        description="Gemini-generated suggested replacement (e.g. a suggested <title> or alt "
-        "text), filled in by a best-effort enrichment pass — always a suggestion, never "
-        "asserted as a detected fact. None if generation wasn't attempted or failed.",
+    section: Optional[str] = Field(default=None, description="Nearest landmark, as for other findings.")
+    dom_excerpt: Optional[str] = None
+    context: Optional[str] = Field(
+        default=None, description="Distinguishing value: an image src, a field name, or the element's text."
     )
 
 
-class AccessibilityResult(BaseModel):
-    """Output of the AccessibilityAgent: {score, findings}."""
+class AxeRuleResult(BaseModel):
+    """One axe-core rule's outcome on the page."""
 
-    score: float = Field(ge=0, le=100)
-    findings: list[AccessibilityFinding] = Field(default_factory=list)
-    hidden_elements_skipped: int = Field(
-        default=0,
-        description="Images, buttons, form fields and <h1>s not checked because they were "
-        "hidden from assistive technology at audit time. Stated in the summary, never dropped "
-        "silently.",
+    id: str
+    impact: Optional[str] = Field(default=None, description="axe impact: minor, moderate, serious, critical.")
+    help: str
+    description: str = ""
+    help_url: Optional[str] = None
+    tags: list[str] = Field(default_factory=list)
+    node_count: int = Field(default=0, description="Every element the rule flagged on the page.")
+    nodes: list[AxeNode] = Field(
+        default_factory=list,
+        description="The first few of those elements, in document order. The rest are counted, "
+        "not listed, and the report says so.",
     )
+
+
+class AxeRun(BaseModel):
+    """What axe-core found on the page, for the WCAG rule set the audit targets."""
+
+    version: str
+    tags: list[str] = Field(default_factory=list, description="The rule tags run, e.g. wcag2a, wcag22aa.")
+    violations: list[AxeRuleResult] = Field(default_factory=list)
+    incomplete: list[AxeRuleResult] = Field(
+        default_factory=list,
+        description="Rules axe-core could not decide automatically (e.g. text over an image): "
+        "needs manual review, never scored as failures.",
+    )
+    rules_passed: int = 0
+    rules_inapplicable: int = 0
+
+    @property
+    def rules_run(self) -> int:
+        return len(self.violations) + len(self.incomplete) + self.rules_passed + self.rules_inapplicable
+
+    @property
+    def rules_applicable(self) -> int:
+        """Rules that found at least one element of their kind on this page."""
+        return len(self.violations) + len(self.incomplete) + self.rules_passed
+
+
+class ManualReviewItem(BaseModel):
+    """A rule the automated engine could not decide, for a person to check.
+
+    Kept apart from findings on purpose: "this fails" and "we couldn't tell"
+    are different claims, and only the first may cost points.
+    """
+
+    rule_id: str
+    title: str
+    description: str = ""
+    wcag_criterion: Optional[str] = None
+    help_url: Optional[str] = None
+    element_count: int = 0
+    examples: list[str] = Field(
+        default_factory=list,
+        description="A few of the elements concerned, as locators or text, with axe's reason.",
+    )
+
+
+ScrapedPageData.model_rebuild()
 
 
 # ---------------------------------------------------------------------------
@@ -698,6 +746,11 @@ class Recommendation(BaseModel):
     wcag_criterion: Optional[str] = Field(
         default=None, description="WCAG success criterion, for accessibility findings."
     )
+    help_url: Optional[str] = Field(
+        default=None,
+        description="Reference documentation for the rule that produced this finding (for axe-core "
+        "rules, Deque University's page for that rule and version).",
+    )
     rule_id: Optional[str] = Field(
         default=None, description="Stable identifier of the check that produced this finding."
     )
@@ -780,6 +833,10 @@ class CategoryResult(BaseModel):
     coverage: Optional[CategoryCoverage] = None
     summary: Optional[str] = None
     recommendations: list[Recommendation] = Field(default_factory=list)
+    manual_review: list[ManualReviewItem] = Field(
+        default_factory=list,
+        description="What the automated checks couldn't decide, for a person to verify. Never scored.",
+    )
     raw_data: Optional[dict] = Field(
         default=None, description="Unprocessed data from the underlying tool (e.g. Lighthouse JSON)"
     )
@@ -827,6 +884,9 @@ class RunContext(BaseModel):
     user_agent: Optional[str] = None
     scraper_wait_until: Optional[str] = None
     wcag_target: str = "WCAG 2.2 AA"
+    accessibility_engine: Optional[str] = Field(
+        default=None, description="e.g. 'axe-core 4.14.1 (WCAG 2.0, 2.1, 2.2; A and AA rules)'"
+    )
     report_version: str = "1.0"
     performance_run: Optional[PerformanceRunConfig] = None
     scope_limitations: list[str] = Field(

@@ -313,6 +313,21 @@ td.num { font-variant-numeric: tabular-nums; }
 .finding.sev-high { border-left: 3pt solid var(--sev-high); background: linear-gradient(90deg, var(--sev-high-bg), var(--card) 40%); }
 .finding > p { font-size: 8.9pt; color: var(--ink-2); }
 
+.finding a, .review-item a { color: var(--ink-2); text-decoration: underline; text-decoration-thickness: 0.5pt; overflow-wrap: anywhere; }
+
+/* Undecided rules: withheld slate, never a severity colour, because they are
+   not failures. */
+.manual-review { margin-top: 12pt; }
+.manual-review > h3 { font-size: 10.5pt; margin-bottom: 3pt; }
+.review-item {
+  border: 0.75pt dashed var(--border); border-left: 3pt solid var(--withheld); border-radius: 7pt;
+  padding: 8pt 12pt 5pt; margin-bottom: 7pt; background: var(--card); break-inside: avoid;
+}
+.review-item > p { font-size: 8.6pt; color: var(--ink-2); }
+.review-title { margin-bottom: 3pt; }
+.review-examples { margin: 0 0 5pt; padding-left: 12pt; font-size: 7.8pt; }
+.review-examples li { margin-bottom: 2pt; }
+
 .evidence {
   background: var(--panel); border-radius: 4pt; padding: 6pt 8pt 4pt; margin: 4pt 0 6pt;
 }

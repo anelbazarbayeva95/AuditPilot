@@ -27,6 +27,7 @@ import asyncio
 import logging
 import time
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Awaitable, Callable, Optional
 
@@ -34,6 +35,7 @@ from agents import AccessibilityAgent, CopyAgent, SEOAgent, VisualAgent
 from agents.performance import PerformanceAgent
 from agents.suggestions import enrich_with_ai_suggestions
 from agents.visual import insufficient_evidence_result
+from axe_runner import engine_label
 from browser_defaults import DESKTOP_USER_AGENT, DESKTOP_VIEWPORT
 from gemini_client import GeminiClient
 from models.schemas import (
@@ -50,7 +52,7 @@ from models.schemas import (
 from orchestrator import run_agent_safely
 from report import combine_report
 from report_signing import sign_report
-from scraper import ScraperError, scrape_website
+from scraper import SCRAPER_WAIT_UNTIL, ScraperError, scrape_website
 from screenshot import PageScreenshots, capture_screenshots
 
 # Stated in every report so its conclusions carry their own limits rather than
@@ -63,7 +65,9 @@ SCOPE_LIMITATIONS = [
     "Performance is a single lab run, not field data from real users.",
 ]
 
-REPORT_VERSION = "1.0"
+# 1.1: Accessibility findings come from axe-core (scored once per failing
+# rule), with undecidable rules listed for manual review.
+REPORT_VERSION = "1.1"
 
 ScrapeFn = Callable[[str], Awaitable[ScrapedPageData]]
 ScreenshotFn = Callable[[str], Awaitable[PageScreenshots]]
@@ -103,11 +107,19 @@ def _build_run_context(
         http_status=page_data.http_status,
         viewport=f"{DESKTOP_VIEWPORT['width']}x{DESKTOP_VIEWPORT['height']}",
         user_agent=DESKTOP_USER_AGENT,
-        scraper_wait_until="domcontentloaded",
+        scraper_wait_until=SCRAPER_WAIT_UNTIL,
+        accessibility_engine=engine_label(page_data.axe.version) if page_data.axe else None,
         performance_run=performance_run,
         scope_limitations=list(SCOPE_LIMITATIONS),
         report_version=REPORT_VERSION,
     )
+
+
+def _axe_selectors(page_data: ScrapedPageData) -> list[str]:
+    """Selectors of the elements axe-core flagged, for the screenshot outlines."""
+    if page_data.axe is None:
+        return []
+    return [node.selector for rule in page_data.axe.violations for node in rule.nodes if node.selector]
 
 
 class JobManager:
@@ -265,7 +277,7 @@ class JobManager:
 
         async def tracked_visual() -> tuple[CategoryResult, Optional[PageScreenshots]]:
             job.progress["visual"] = "running"
-            result, screenshots = await self._run_visual_safely(url)
+            result, screenshots = await self._run_visual_safely(url, _axe_selectors(page_data))
             failed = bool(result.summary) and result.summary.startswith("Analysis failed:")
             job.progress["visual"] = "failed" if failed else "completed"
             return result, screenshots
@@ -304,7 +316,9 @@ class JobManager:
             job_id, url, time.perf_counter() - job_started, job.result.summary.overall_score, job.progress,
         )
 
-    async def _run_visual_safely(self, url: str) -> tuple[CategoryResult, Optional[PageScreenshots]]:
+    async def _run_visual_safely(
+        self, url: str, box_selectors: Sequence[str] = ()
+    ) -> tuple[CategoryResult, Optional[PageScreenshots]]:
         """Capture screenshots, then run VisualAgent — each stage isolated on its own.
 
         A capture failure (e.g. Playwright unavailable) or a VisualAgent
@@ -312,7 +326,7 @@ class JobManager:
         CategoryResult rather than failing the whole job.
         """
         try:
-            screenshots = await self._screenshot_fn(url)
+            screenshots = await self._screenshot_fn(url, box_selectors=box_selectors)
         except Exception as exc:  # noqa: BLE001 - guard against unexpected capture failures
             return (
                 CategoryResult(

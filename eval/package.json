@@ -1,8 +1,0 @@
-{
-  "name": "auditpilot-eval",
-  "private": true,
-  "description": "Pins the axe-core version the accessibility evaluation compares against.",
-  "dependencies": {
-    "axe-core": "4.14.1"
-  }
-}

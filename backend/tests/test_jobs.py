@@ -37,11 +37,11 @@ async def fake_scrape_fails(url: str) -> ScrapedPageData:
     raise ScraperError(f"could not load {url}")
 
 
-async def fake_screenshot_ok(url: str) -> PageScreenshots:
+async def fake_screenshot_ok(url: str, box_selectors=()) -> PageScreenshots:
     return PageScreenshots(full_page_png=b"full-page-bytes", viewport_png=b"viewport-bytes")
 
 
-async def fake_screenshot_fails(url: str) -> PageScreenshots:
+async def fake_screenshot_fails(url: str, box_selectors=()) -> PageScreenshots:
     raise ScreenshotError(f"could not screenshot {url}")
 
 
@@ -208,7 +208,7 @@ class TestDegradedScreenshot:
                 calls.append(url)
                 raise AssertionError("VisualAgent must not run on a degraded capture")
 
-        async def degraded_screenshots(url):
+        async def degraded_screenshots(url, box_selectors=()):
             return PageScreenshots(full_page_png=b"full", viewport_png=b"viewport", quality=degraded_quality())
 
         manager = make_manager(visual=SpyVisualAgent(), screenshot_fn=degraded_screenshots)
@@ -273,3 +273,32 @@ async def test_finished_report_is_signed():
     job = await wait_for_completion(manager, manager.create_job("https://example.com"))
     assert job.result.signature
     assert verify_report(job.result)
+
+
+async def test_axe_flagged_elements_are_measured_on_the_screenshot_and_the_engine_recorded():
+    """The elements axe-core flagged are the ones the capture measures boxes for,
+    and Methodology names the engine version that produced the findings."""
+    from models.schemas import AxeNode, AxeRuleResult, AxeRun
+
+    async def scrape_with_axe(url):
+        rule = AxeRuleResult(id="image-alt", help="Images must have alternative text", node_count=2,
+                             nodes=[AxeNode(selector="html > body > img"), AxeNode(target="iframe >>> img")])
+        return ScrapedPageData(url=url, title="Example", axe=AxeRun(version="4.14.1", violations=[rule]))
+
+    asked = []
+
+    async def screenshot(url, box_selectors=()):
+        asked.append(list(box_selectors))
+        return await fake_screenshot_ok(url)
+
+    manager = make_manager(scrape_fn=scrape_with_axe, screenshot_fn=screenshot)
+    job = await wait_for_completion(manager, manager.create_job("https://example.com"))
+
+    assert asked == [["html > body > img"]]  # an element in an iframe has no document selector
+    assert job.result.run_context.accessibility_engine.startswith("axe-core 4.14.1")
+
+
+async def test_no_axe_run_records_no_engine():
+    manager = make_manager()
+    job = await wait_for_completion(manager, manager.create_job("https://example.com"))
+    assert job.result.run_context.accessibility_engine is None
