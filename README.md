@@ -129,7 +129,7 @@ The latest run, on GitHub Actions on 9 Dec 2026, loaded 24 of 30 sites (the rest
 - axe-core ran on all 24, including sites with strict Content-Security-Policies.
 - All 172 flagged elements resolved to an AuditPilot selector or to the page itself, so each finding could be located.
 - 10 of the 24 pages failed no rule; the median Accessibility score was 90. The most common failures were small tap targets (WCAG 2.5.8), accessible names that don't match the visible label (2.5.3) and low contrast (1.4.3). Undecided contrast, usually text over images or gradients, needed manual review on 22 of the 24.
-- Per-rule scoring shows on craigslist.org: 263 elements failed three rules, and the page scored 70, not zero.
+- Per-rule scoring shows on craigslist.org: 232 elements failed three rules, and the page scored 70, not zero.
 
 The switch to axe-core came out of an earlier version of this evaluation, which compared the five hand-written checks with axe-core on the same DOM of the same sites. They matched on page titles and alt text and nearly matched on unnamed buttons (κ 0.78), but the hand-written label check flagged fields axe-core accepts, and the checks missed every rule outside those five. That comparison is kept in `eval/results/archive-2026-12-08-handwritten-vs-axe/`.
 
