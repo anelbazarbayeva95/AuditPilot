@@ -124,6 +124,13 @@ The reasoning behind all of the above, including two external reviews of the rep
 
 `eval/run_sites.py` runs the production page-reading sequence (settle, DOM extraction, axe-core) on 30 public home pages on GitHub Actions and reports whether axe-core ran on each, how many flagged elements resolved to AuditPilot's selectors, which rules pages fail most, and how many rules needed manual review. A self-test on a fixture page with known problems fails the run if any element is flagged that shouldn't be, or missed. Method, results and limitations are in [eval/](eval/README.md).
 
+The latest run, on GitHub Actions on 9 Dec 2026, loaded 24 of 30 sites (the rest returned 403 or 429 to automated browsers):
+
+- axe-core ran on all 24, including sites with strict Content-Security-Policies.
+- All 172 flagged elements resolved to an AuditPilot selector or to the page itself, so each finding could be located.
+- 10 of the 24 pages failed no rule; the median Accessibility score was 90. The most common failures were small tap targets (WCAG 2.5.8), accessible names that don't match the visible label (2.5.3) and low contrast (1.4.3). Undecided contrast, usually text over images or gradients, needed manual review on 22 of the 24.
+- Per-rule scoring shows on craigslist.org: 263 elements failed three rules, and the page scored 70, not zero.
+
 The switch to axe-core came out of an earlier version of this evaluation, which compared the five hand-written checks with axe-core on the same DOM of the same sites. They matched on page titles and alt text and nearly matched on unnamed buttons (κ 0.78), but the hand-written label check flagged fields axe-core accepts, and the checks missed every rule outside those five. That comparison is kept in `eval/results/archive-2026-12-08-handwritten-vs-axe/`.
 
 ## Quick start (Docker Compose)

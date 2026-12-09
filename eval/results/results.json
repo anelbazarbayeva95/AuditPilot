@@ -1,0 +1,1064 @@
+{
+  "generated_at": "2026-12-09T01:21:02+00:00",
+  "axe_core_version": "4.14.1",
+  "summary": {
+    "sites_attempted": 30,
+    "sites_loaded": 24,
+    "sites_axe_ran": 24,
+    "sites_axe_failed": [],
+    "median_score": 90.0,
+    "sites_with_no_failures": 10,
+    "rules": [
+      {
+        "id": "label-content-name-mismatch",
+        "impact": "serious",
+        "sites": 5,
+        "elements": 7
+      },
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "sites": 5,
+        "elements": 263
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "sites": 4,
+        "elements": 50
+      },
+      {
+        "id": "link-name",
+        "impact": "serious",
+        "sites": 3,
+        "elements": 4
+      },
+      {
+        "id": "button-name",
+        "impact": "critical",
+        "sites": 2,
+        "elements": 4
+      },
+      {
+        "id": "list",
+        "impact": "serious",
+        "sites": 2,
+        "elements": 11
+      },
+      {
+        "id": "listitem",
+        "impact": "serious",
+        "sites": 2,
+        "elements": 26
+      },
+      {
+        "id": "html-has-lang",
+        "impact": "serious",
+        "sites": 2,
+        "elements": 2
+      },
+      {
+        "id": "role-img-alt",
+        "impact": "serious",
+        "sites": 1,
+        "elements": 3
+      },
+      {
+        "id": "aria-allowed-attr",
+        "impact": "critical",
+        "sites": 1,
+        "elements": 1
+      },
+      {
+        "id": "frame-title",
+        "impact": "serious",
+        "sites": 1,
+        "elements": 2
+      },
+      {
+        "id": "aria-hidden-focus",
+        "impact": "serious",
+        "sites": 1,
+        "elements": 1
+      },
+      {
+        "id": "aria-required-children",
+        "impact": "critical",
+        "sites": 1,
+        "elements": 4
+      },
+      {
+        "id": "aria-required-parent",
+        "impact": "critical",
+        "sites": 1,
+        "elements": 57
+      },
+      {
+        "id": "blink",
+        "impact": "serious",
+        "sites": 1,
+        "elements": 1
+      },
+      {
+        "id": "meta-viewport",
+        "impact": "moderate",
+        "sites": 1,
+        "elements": 1
+      }
+    ],
+    "needs_review": [
+      {
+        "id": "color-contrast",
+        "sites": 22
+      },
+      {
+        "id": "video-caption",
+        "sites": 7
+      },
+      {
+        "id": "aria-prohibited-attr",
+        "sites": 6
+      },
+      {
+        "id": "duplicate-id-aria",
+        "sites": 3
+      },
+      {
+        "id": "target-size",
+        "sites": 3
+      },
+      {
+        "id": "aria-valid-attr-value",
+        "sites": 2
+      },
+      {
+        "id": "form-field-multiple-labels",
+        "sites": 1
+      },
+      {
+        "id": "frame-title-unique",
+        "sites": 1
+      },
+      {
+        "id": "label-content-name-mismatch",
+        "sites": 1
+      },
+      {
+        "id": "link-in-text-block",
+        "sites": 1
+      },
+      {
+        "id": "bypass",
+        "sites": 1
+      }
+    ],
+    "listed_nodes": 172,
+    "located_nodes": 172,
+    "unresolved_nodes": 0
+  },
+  "sites": [
+    {
+      "url": "https://www.gov.uk/",
+      "status": "ok",
+      "final_url": "https://www.gov.uk/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 1.0,
+      "score": 100.0,
+      "rules_run": 64,
+      "rules_applicable": 32,
+      "failed": [],
+      "needs_review": [],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.usa.gov/",
+      "status": "ok",
+      "final_url": "https://www.usa.gov/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 2.6,
+      "score": 100.0,
+      "rules_run": 64,
+      "rules_applicable": 29,
+      "failed": [],
+      "needs_review": [],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.nasa.gov/",
+      "status": "ok",
+      "final_url": "https://www.nasa.gov/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 1.4,
+      "score": 100.0,
+      "rules_run": 65,
+      "rules_applicable": 28,
+      "failed": [],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 40
+        }
+      ],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.nps.gov/",
+      "status": "ok",
+      "final_url": "https://www.nps.gov/index.htm",
+      "http_status": 200,
+      "error": null,
+      "seconds": 1.2,
+      "score": 80.0,
+      "rules_run": 66,
+      "rules_applicable": 33,
+      "failed": [
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "elements": 2
+        },
+        {
+          "id": "role-img-alt",
+          "impact": "serious",
+          "elements": 3
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 16
+        }
+      ],
+      "nodes_with_selector": 5,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.loc.gov/",
+      "status": "ok",
+      "final_url": "https://www.loc.gov/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 1.3,
+      "score": 100.0,
+      "rules_run": 66,
+      "rules_applicable": 33,
+      "failed": [],
+      "needs_review": [
+        {
+          "id": "aria-prohibited-attr",
+          "elements": 1
+        },
+        {
+          "id": "color-contrast",
+          "elements": 18
+        },
+        {
+          "id": "video-caption",
+          "elements": 1
+        }
+      ],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.cdc.gov/",
+      "status": "ok",
+      "final_url": "https://www.cdc.gov/index.html",
+      "http_status": 200,
+      "error": null,
+      "seconds": 5.4,
+      "score": 100.0,
+      "rules_run": 67,
+      "rules_applicable": 29,
+      "failed": [],
+      "needs_review": [
+        {
+          "id": "aria-prohibited-attr",
+          "elements": 3
+        },
+        {
+          "id": "color-contrast",
+          "elements": 27
+        },
+        {
+          "id": "duplicate-id-aria",
+          "elements": 1
+        }
+      ],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.nyc.gov/",
+      "status": "error",
+      "final_url": null,
+      "http_status": 403,
+      "error": "HTTP 403",
+      "seconds": null,
+      "score": null,
+      "rules_run": null,
+      "rules_applicable": null,
+      "failed": [],
+      "needs_review": [],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.pace.edu/",
+      "status": "ok",
+      "final_url": "https://www.pace.edu/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 5.7,
+      "score": 90.0,
+      "rules_run": 67,
+      "rules_applicable": 30,
+      "failed": [
+        {
+          "id": "target-size",
+          "impact": "serious",
+          "elements": 4
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "aria-prohibited-attr",
+          "elements": 1
+        },
+        {
+          "id": "color-contrast",
+          "elements": 31
+        },
+        {
+          "id": "video-caption",
+          "elements": 1
+        }
+      ],
+      "nodes_with_selector": 4,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.mit.edu/",
+      "status": "ok",
+      "final_url": "https://www.mit.edu/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 1.4,
+      "score": 50.0,
+      "rules_run": 68,
+      "rules_applicable": 32,
+      "failed": [
+        {
+          "id": "aria-allowed-attr",
+          "impact": "critical",
+          "elements": 1
+        },
+        {
+          "id": "target-size",
+          "impact": "serious",
+          "elements": 6
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 19
+        },
+        {
+          "id": "target-size",
+          "elements": 2
+        }
+      ],
+      "nodes_with_selector": 7,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.stanford.edu/",
+      "status": "ok",
+      "final_url": "https://www.stanford.edu/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 5.8,
+      "score": 100.0,
+      "rules_run": 65,
+      "rules_applicable": 32,
+      "failed": [],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 2
+        }
+      ],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.columbia.edu/",
+      "status": "error",
+      "final_url": null,
+      "http_status": 403,
+      "error": "HTTP 403",
+      "seconds": null,
+      "score": null,
+      "rules_run": null,
+      "rules_applicable": null,
+      "failed": [],
+      "needs_review": [],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.redcross.org/",
+      "status": "error",
+      "final_url": null,
+      "http_status": 403,
+      "error": "HTTP 403",
+      "seconds": null,
+      "score": null,
+      "rules_run": null,
+      "rules_applicable": null,
+      "failed": [],
+      "needs_review": [],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.unicef.org/",
+      "status": "ok",
+      "final_url": "https://www.unicef.org/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 2.4,
+      "score": 100.0,
+      "rules_run": 65,
+      "rules_applicable": 28,
+      "failed": [],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 13
+        }
+      ],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.habitat.org/",
+      "status": "ok",
+      "final_url": "https://www.habitat.org/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 3.6,
+      "score": 50.0,
+      "rules_run": 71,
+      "rules_applicable": 36,
+      "failed": [
+        {
+          "id": "button-name",
+          "impact": "critical",
+          "elements": 1
+        },
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "elements": 33
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "elements": 1
+        },
+        {
+          "id": "link-name",
+          "impact": "serious",
+          "elements": 1
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "aria-prohibited-attr",
+          "elements": 1
+        },
+        {
+          "id": "aria-valid-attr-value",
+          "elements": 1
+        },
+        {
+          "id": "color-contrast",
+          "elements": 6
+        }
+      ],
+      "nodes_with_selector": 23,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.feedingamerica.org/",
+      "status": "ok",
+      "final_url": "https://www.feedingamerica.org/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 5.0,
+      "score": 100.0,
+      "rules_run": 68,
+      "rules_applicable": 33,
+      "failed": [],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 48
+        },
+        {
+          "id": "duplicate-id-aria",
+          "elements": 7
+        },
+        {
+          "id": "form-field-multiple-labels",
+          "elements": 14
+        },
+        {
+          "id": "target-size",
+          "elements": 2
+        }
+      ],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://wikimediafoundation.org/",
+      "status": "ok",
+      "final_url": "https://wikimediafoundation.org/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 5.6,
+      "score": 80.0,
+      "rules_run": 68,
+      "rules_applicable": 36,
+      "failed": [
+        {
+          "id": "link-name",
+          "impact": "serious",
+          "elements": 2
+        },
+        {
+          "id": "target-size",
+          "impact": "serious",
+          "elements": 18
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 1
+        },
+        {
+          "id": "duplicate-id-aria",
+          "elements": 1
+        },
+        {
+          "id": "video-caption",
+          "elements": 1
+        }
+      ],
+      "nodes_with_selector": 20,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.khanacademy.org/",
+      "status": "ok",
+      "final_url": "https://www.khanacademy.org/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 5.7,
+      "score": 90.0,
+      "rules_run": 67,
+      "rules_applicable": 36,
+      "failed": [
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "elements": 1
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "aria-valid-attr-value",
+          "elements": 1
+        },
+        {
+          "id": "color-contrast",
+          "elements": 1
+        }
+      ],
+      "nodes_with_selector": 1,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.si.edu/",
+      "status": "error",
+      "final_url": null,
+      "http_status": 403,
+      "error": "HTTP 403",
+      "seconds": null,
+      "score": null,
+      "rules_run": null,
+      "rules_applicable": null,
+      "failed": [],
+      "needs_review": [],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.metmuseum.org/",
+      "status": "error",
+      "final_url": null,
+      "http_status": 429,
+      "error": "HTTP 429",
+      "seconds": null,
+      "score": null,
+      "rules_run": null,
+      "rules_applicable": null,
+      "failed": [],
+      "needs_review": [],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.npr.org/",
+      "status": "ok",
+      "final_url": "https://www.npr.org/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 6.2,
+      "score": 70.0,
+      "rules_run": 69,
+      "rules_applicable": 34,
+      "failed": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "elements": 8
+        },
+        {
+          "id": "frame-title",
+          "impact": "serious",
+          "elements": 2
+        },
+        {
+          "id": "link-name",
+          "impact": "serious",
+          "elements": 1
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "aria-prohibited-attr",
+          "elements": 32
+        },
+        {
+          "id": "color-contrast",
+          "elements": 61
+        },
+        {
+          "id": "frame-title-unique",
+          "elements": 2
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "elements": 29
+        }
+      ],
+      "nodes_with_selector": 11,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.theguardian.com/us",
+      "status": "ok",
+      "final_url": "https://www.theguardian.com/us",
+      "http_status": 200,
+      "error": null,
+      "seconds": 7.0,
+      "score": 45.0,
+      "rules_run": 70,
+      "rules_applicable": 40,
+      "failed": [
+        {
+          "id": "aria-hidden-focus",
+          "impact": "serious",
+          "elements": 1
+        },
+        {
+          "id": "button-name",
+          "impact": "critical",
+          "elements": 3
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "elements": 1
+        },
+        {
+          "id": "list",
+          "impact": "serious",
+          "elements": 3
+        },
+        {
+          "id": "listitem",
+          "impact": "serious",
+          "elements": 1
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 376
+        },
+        {
+          "id": "target-size",
+          "elements": 24
+        },
+        {
+          "id": "video-caption",
+          "elements": 3
+        }
+      ],
+      "nodes_with_selector": 9,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.python.org/",
+      "status": "ok",
+      "final_url": "https://www.python.org/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 1.2,
+      "score": 40.0,
+      "rules_run": 69,
+      "rules_applicable": 37,
+      "failed": [
+        {
+          "id": "aria-required-children",
+          "impact": "critical",
+          "elements": 4
+        },
+        {
+          "id": "aria-required-parent",
+          "impact": "critical",
+          "elements": 57
+        },
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "elements": 8
+        },
+        {
+          "id": "list",
+          "impact": "serious",
+          "elements": 8
+        },
+        {
+          "id": "listitem",
+          "impact": "serious",
+          "elements": 25
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 126
+        },
+        {
+          "id": "link-in-text-block",
+          "elements": 1
+        }
+      ],
+      "nodes_with_selector": 60,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.mozilla.org/",
+      "status": "ok",
+      "final_url": "https://www.mozilla.org/en-US/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 1.7,
+      "score": 90.0,
+      "rules_run": 65,
+      "rules_applicable": 32,
+      "failed": [
+        {
+          "id": "blink",
+          "impact": "serious",
+          "elements": 1
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 13
+        }
+      ],
+      "nodes_with_selector": 1,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.w3.org/",
+      "status": "error",
+      "final_url": null,
+      "http_status": 403,
+      "error": "HTTP 403",
+      "seconds": null,
+      "score": null,
+      "rules_run": null,
+      "rules_applicable": null,
+      "failed": [],
+      "needs_review": [],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.wikipedia.org/",
+      "status": "ok",
+      "final_url": "https://www.wikipedia.org/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 0.9,
+      "score": 100.0,
+      "rules_run": 65,
+      "rules_applicable": 33,
+      "failed": [],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 2
+        }
+      ],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://github.com/",
+      "status": "ok",
+      "final_url": "https://github.com/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 2.3,
+      "score": 90.0,
+      "rules_run": 66,
+      "rules_applicable": 34,
+      "failed": [
+        {
+          "id": "target-size",
+          "impact": "serious",
+          "elements": 5
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 23
+        },
+        {
+          "id": "video-caption",
+          "elements": 2
+        }
+      ],
+      "nodes_with_selector": 5,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.gnu.org/",
+      "status": "ok",
+      "final_url": "https://www.gnu.org/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 1.0,
+      "score": 100.0,
+      "rules_run": 65,
+      "rules_applicable": 21,
+      "failed": [],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 47
+        },
+        {
+          "id": "video-caption",
+          "elements": 1
+        }
+      ],
+      "nodes_with_selector": 0,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.craigslist.org/",
+      "status": "ok",
+      "final_url": "https://www.craigslist.org/area/chicago",
+      "http_status": 200,
+      "error": null,
+      "seconds": 1.3,
+      "score": 70.0,
+      "rules_run": 67,
+      "rules_applicable": 19,
+      "failed": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "elements": 1
+        },
+        {
+          "id": "html-has-lang",
+          "impact": "serious",
+          "elements": 1
+        },
+        {
+          "id": "target-size",
+          "impact": "serious",
+          "elements": 230
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "bypass",
+          "elements": 1
+        },
+        {
+          "id": "color-contrast",
+          "elements": 3
+        }
+      ],
+      "nodes_with_selector": 21,
+      "nodes_page_level": 1,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.ikea.com/us/en/",
+      "status": "ok",
+      "final_url": "https://www.ikea.com/us/en/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 2.7,
+      "score": 90.0,
+      "rules_run": 67,
+      "rules_applicable": 39,
+      "failed": [
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "elements": 2
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "aria-prohibited-attr",
+          "elements": 1
+        },
+        {
+          "id": "color-contrast",
+          "elements": 79
+        },
+        {
+          "id": "video-caption",
+          "elements": 1
+        }
+      ],
+      "nodes_with_selector": 2,
+      "nodes_page_level": 0,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    },
+    {
+      "url": "https://www.patagonia.com/",
+      "status": "ok",
+      "final_url": "https://www.patagonia.com/",
+      "http_status": 200,
+      "error": null,
+      "seconds": 1.1,
+      "score": 85.0,
+      "rules_run": 64,
+      "rules_applicable": 13,
+      "failed": [
+        {
+          "id": "html-has-lang",
+          "impact": "serious",
+          "elements": 1
+        },
+        {
+          "id": "meta-viewport",
+          "impact": "moderate",
+          "elements": 1
+        }
+      ],
+      "needs_review": [
+        {
+          "id": "color-contrast",
+          "elements": 8
+        }
+      ],
+      "nodes_with_selector": 1,
+      "nodes_page_level": 1,
+      "nodes_unresolved": 0,
+      "unresolved_examples": []
+    }
+  ]
+}

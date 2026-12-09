@@ -200,9 +200,9 @@ def write_markdown(summary: dict, results: list[SiteResult], generated_at: str) 
         f"{summary['sites_axe_ran']} of them.",
         "",
         f"- Flagged elements resolved to an AuditPilot selector or to the page itself: "
-        f"**{located} of {listed}**" + (f" ({located / listed:.0%})" if listed else "") + ". "
-        "The rest sit inside iframes or shadow roots, which one document selector can't reach; "
-        "the findings still list them, by axe-core's own target.",
+        f"**{located} of {listed}**" + (f" ({located / listed:.0%})" if listed else "") + "."
+        + (" The rest sit inside iframes or shadow roots, which one document selector can't reach; "
+           "the findings still list them, by axe-core's own target." if listed > located else ""),
         f"- Sites with no failing rule: {summary['sites_with_no_failures']} of {summary['sites_axe_ran']}. "
         f"Median Accessibility score: {summary['median_score'] if summary['median_score'] is not None else 'n/a'}.",
         f"- Elements listed per rule are capped at {MAX_NODES_PER_RULE}; element counts below are axe-core's full counts.",
