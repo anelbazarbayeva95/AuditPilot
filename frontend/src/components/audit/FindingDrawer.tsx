@@ -4,14 +4,18 @@ import { Check, Copy, ExternalLink, X } from "lucide-react"
 import { ElementLocator } from "@/components/audit/ElementLocator"
 import { Badge } from "@/components/ui/badge"
 import {
+  axeFixFor,
   buildIssueCardContent,
   COMPACT_SEVERITY_VARIANT,
   compactSeverityLabel,
   CURRENT_STATE_BY_TITLE,
   FIX_EXPLANATION_BY_TITLE,
+  groupTotal,
+  isAxeFinding,
   legacyTitleKey,
   occurrenceElement,
   WCAG_REFERENCE_BY_TITLE,
+  whyItMattersFor,
 } from "@/lib/issueText"
 import type { PageCapture } from "@/lib/capture"
 import type { Recommendation, Severity } from "@/types/audit"
@@ -63,7 +67,18 @@ export function FindingDrawer({
   const previousFocusRef = useRef<HTMLElement | null>(null)
 
   const active = occurrences[activeIndex] ?? occurrences[0]
-  const { whyItMatters, recommendedFix } = buildIssueCardContent(title, active.description, pageUrl)
+  // axe-core findings: the backend's description already says what failed on
+  // this element, so the drawer adds only text it really has for the rule
+  // (lib/axeText.ts) and the rule's own reference, never generic filler.
+  const axe = isAxeFinding(active)
+  const legacy = buildIssueCardContent(title, active.description, pageUrl)
+  const whyItMatters = axe ? whyItMattersFor(active) : legacy.whyItMatters
+  const recommendedFix = axe ? axeFixFor(active) : legacy.recommendedFix
+  const helpUrl = active.help_url?.startsWith("https://") ? active.help_url : null
+  const measured = active.evidence?.measured_value
+  const threshold = active.evidence?.threshold
+  const markup = active.evidence?.dom_excerpt
+  const total = groupTotal({ occurrences })
   const element = occurrenceElement(active)
   // Prefer the criterion the backend attached to this finding — it's the same
   // map the PDF cites, so the two can't drift. The local table stays as the
@@ -118,6 +133,7 @@ export function FindingDrawer({
   }, [onClose])
 
   async function handleCopyFix() {
+    if (!recommendedFix) return
     try {
       await navigator.clipboard.writeText(recommendedFix)
       setCopiedFix(true)
@@ -184,7 +200,7 @@ export function FindingDrawer({
               {isGroup && (
                 <>
                   <span>·</span>
-                  <span>{occurrences.length} occurrences</span>
+                  <span>{total} occurrences</span>
                 </>
               )}
             </div>
@@ -207,12 +223,14 @@ export function FindingDrawer({
             <p className="mt-1.5 text-[15px] leading-relaxed text-foreground/80">{active.description}</p>
           </section>
 
-          <section>
-            <h3 className="text-[11px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
-              Why it matters
-            </h3>
-            <p className="mt-1.5 text-[15px] leading-relaxed text-foreground/80">{whyItMatters}</p>
-          </section>
+          {whyItMatters && (
+            <section>
+              <h3 className="text-[11px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
+                Why it matters
+              </h3>
+              <p className="mt-1.5 text-[15px] leading-relaxed text-foreground/80">{whyItMatters}</p>
+            </section>
+          )}
 
           {capture && selector && (
             <section>
@@ -258,10 +276,27 @@ export function FindingDrawer({
                   </div>
                 )
               )}
+              {measured && (
+                <div>
+                  <div className="text-xs font-semibold text-muted-foreground">Measured</div>
+                  <div className="mt-0.5 font-mono text-[13px] break-words">{measured}</div>
+                  {threshold && <div className="mt-0.5 text-[13px] text-muted-foreground">Required: {threshold}</div>}
+                </div>
+              )}
+              {markup && (
+                <div>
+                  <div className="text-xs font-semibold text-muted-foreground">Markup</div>
+                  <div className="mt-0.5 font-mono text-[12px] break-all text-foreground/80">{markup}</div>
+                </div>
+              )}
               {isGroup && (
                 <div>
                   <div className="text-xs font-semibold text-muted-foreground">Occurrences</div>
-                  <div className="mt-0.5">{occurrences.length} on this page</div>
+                  <div className="mt-0.5">
+                    {total} on this page
+                    {total > occurrences.length &&
+                      ` — the first ${occurrences.length} are listed; the rest are counted, and usually share the same fix`}
+                  </div>
                 </div>
               )}
             </div>
@@ -300,8 +335,14 @@ export function FindingDrawer({
             <h3 className="text-[11px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
               How to fix
             </h3>
-            <p className="mt-1.5 text-[15px] leading-relaxed text-foreground/80">{recommendedFix}</p>
-            {fixExplanation && (
+            {recommendedFix ? (
+              <p className="mt-1.5 text-[15px] leading-relaxed text-foreground/80">{recommendedFix}</p>
+            ) : (
+              <p className="mt-1.5 text-[15px] leading-relaxed text-foreground/80">
+                {helpUrl ? "The rule reference below lists the accepted ways to pass this rule." : active.description}
+              </p>
+            )}
+            {!axe && fixExplanation && (
               <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{fixExplanation}</p>
             )}
 
@@ -340,26 +381,40 @@ export function FindingDrawer({
             )}
           </section>
 
-          {wcagReference && (
+          {(wcagReference || helpUrl) && (
             <section>
               <h3 className="text-[11px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
                 Standard reference
               </h3>
-              <p className="mt-1.5 text-[13px] font-medium text-foreground/80">{wcagReference}</p>
+              {wcagReference && <p className="mt-1.5 text-[13px] font-medium text-foreground/80">{wcagReference}</p>}
+              {helpUrl && (
+                <a
+                  href={helpUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1.5 inline-flex items-center gap-1 text-[13px] font-semibold text-link underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                >
+                  axe-core rule reference
+                  <ExternalLink className="size-3.5" aria-hidden="true" />
+                  <span className="sr-only">(opens in a new tab)</span>
+                </a>
+              )}
             </section>
           )}
         </div>
 
         {/* Two rows of two: four pill buttons in one row overflowed the 500px drawer. */}
         <div className="sticky bottom-0 grid grid-cols-2 gap-2 border-t bg-card px-6 py-4">
-          <button
-            type="button"
-            onClick={handleCopyFix}
-            className="flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          >
-            {copiedFix ? <Check className="size-4" /> : <Copy className="size-4" />}
-            {copiedFix ? "Copied" : "Copy fix"}
-          </button>
+          {recommendedFix && (
+            <button
+              type="button"
+              onClick={handleCopyFix}
+              className="flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              {copiedFix ? <Check className="size-4" /> : <Copy className="size-4" />}
+              {copiedFix ? "Copied" : "Copy fix"}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => window.open(pageUrl, "_blank", "noopener,noreferrer")}

@@ -25,6 +25,7 @@ export function MethodologyPanel({ report, id }: { report: StructuredAuditReport
     ["Viewport", ctx?.viewport],
     ["Page-load condition", ctx?.scraper_wait_until],
     ["Accessibility target", ctx?.wcag_target],
+    ["Accessibility engine", ctx?.accessibility_engine],
     ["Lighthouse version", perf?.lighthouse_version],
     ["Performance form factor", perf?.form_factor],
     ["Performance throttling", perf?.throttling],
@@ -93,6 +94,16 @@ export function MethodologyPanel({ report, id }: { report: StructuredAuditReport
             {report.summary.score_explanation && (
               <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
                 {report.summary.score_explanation}
+              </p>
+            )}
+            {/* Only for reports whose Accessibility score came from axe-core;
+                older ones were scored per finding and shouldn't be redescribed. */}
+            {ctx?.accessibility_engine && (
+              <p className="mt-2 text-[13px] leading-relaxed text-foreground/80">
+                Accessibility starts at 100 and deducts once per failing axe-core rule, by its impact
+                (critical 15, serious 10, moderate 5, minor 2), however many elements the rule flags. A
+                critical failure caps it at 50. Rules axe-core can't decide are listed for manual review
+                and never scored.
               </p>
             )}
           </div>

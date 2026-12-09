@@ -10,6 +10,7 @@
  * merging the same underlying issue when multiple agents flag it.
  */
 
+import { axeFix, axeWhyItMatters } from "@/lib/axeText"
 import type { AuditCategory, Recommendation, Severity } from "@/types/audit"
 
 const URL_REGEX = /https?:\/\/[^\s'")<>]+/g
@@ -424,6 +425,32 @@ export const FIX_EXPLANATION_BY_TITLE: Record<string, string> = {
  * already short, so it's shown as-is. */
 export function occurrenceElement(item: Recommendation): string | null {
   return resolveAffectedElement(item.context, item.description)
+}
+
+/** A finding produced by axe-core (it carries the rule's documentation link). */
+export function isAxeFinding(rec: Recommendation): boolean {
+  return rec.category === "accessibility" && !!rec.help_url
+}
+
+/**
+ * "Why it matters" for one finding, or null when there is nothing real to
+ * say. axe-core findings are looked up by rule id; anything else keeps the
+ * title-keyed map (with its generic fallback) used before axe.
+ */
+export function whyItMattersFor(rec: Recommendation): string | null {
+  if (isAxeFinding(rec)) return axeWhyItMatters(rec.rule_id)
+  return getWhyItMatters(rec.title)
+}
+
+/** The short fix for an axe-core finding, or null to defer to the rule reference. */
+export function axeFixFor(rec: Recommendation): string | null {
+  return isAxeFinding(rec) ? axeFix(rec.rule_id) : null
+}
+
+/** Every element a group covers. axe-core lists at most 20 elements per rule
+ * and carries the full count in `occurrences`, so this can exceed the list. */
+export function groupTotal(group: { occurrences: Recommendation[] }): number {
+  return Math.max(group.occurrences.length, ...group.occurrences.map((rec) => rec.occurrences ?? 0))
 }
 
 export interface FindingGroup {

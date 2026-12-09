@@ -4,9 +4,10 @@ import { Badge } from "@/components/ui/badge"
 import {
   COMPACT_SEVERITY_VARIANT,
   compactSeverityLabel,
-  getWhyItMatters,
+  groupTotal,
   looksLikeCode,
   occurrenceElement,
+  whyItMattersFor,
 } from "@/lib/issueText"
 import {
   isElevatedSeverity,
@@ -50,6 +51,8 @@ export function FindingCard({
 }) {
   const isGroup = occurrences.length > 1
   const primary = occurrences[0]
+  const total = groupTotal({ occurrences })
+  const whyItMatters = whyItMattersFor(primary)
   const provenance = provenanceOf(primary.detection)
   const element = !isGroup ? occurrenceElement(primary) : null
   // Only meaningful for a single occurrence — a group can span several
@@ -129,7 +132,8 @@ export function FindingCard({
       {isGroup && (
         <div>
           <div className="text-xs font-semibold text-muted-foreground">
-            {occurrences.length} occurrences on this page
+            {total} occurrences on this page
+            {total > occurrences.length && ` · ${occurrences.length} listed`}
           </div>
           {visibleChips.length > 0 && (
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -152,7 +156,7 @@ export function FindingCard({
         </div>
       )}
 
-      <p className="text-[13px] leading-relaxed text-foreground/75">{getWhyItMatters(title)}</p>
+      {whyItMatters && <p className="text-[13px] leading-relaxed text-foreground/75">{whyItMatters}</p>}
 
       {/* Provenance and planning metadata, deliberately subdued: it qualifies
           the finding, it isn't the finding. The provenance chip carries a word

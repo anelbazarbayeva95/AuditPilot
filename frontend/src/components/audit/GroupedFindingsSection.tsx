@@ -3,9 +3,16 @@ import { useMemo, useState, type ReactNode } from "react"
 import { CategoryScoreHeader } from "@/components/audit/CategoryScoreHeader"
 import { FindingCard } from "@/components/audit/FindingCard"
 import { FindingDrawer } from "@/components/audit/FindingDrawer"
+import { ManualReviewList } from "@/components/audit/ManualReviewList"
 import { UnavailablePanel } from "@/components/audit/UnavailablePanel"
 import { Card, CardContent } from "@/components/ui/card"
-import { compactSeverityLabel, describeUnavailable, findingGroupAnchorId, groupFindingsByTitle } from "@/lib/issueText"
+import {
+  compactSeverityLabel,
+  describeUnavailable,
+  findingGroupAnchorId,
+  groupFindingsByTitle,
+  groupTotal,
+} from "@/lib/issueText"
 import type { PageCapture } from "@/lib/capture"
 import { cn } from "@/lib/utils"
 import type { AuditCategory, CategoryResult, Severity } from "@/types/audit"
@@ -49,12 +56,15 @@ export function GroupedFindingsSection({
   const [reviewedTitles, setReviewedTitles] = useState<Set<string>>(new Set())
 
   const groups = useMemo(() => groupFindingsByTitle(result.recommendations), [result.recommendations])
-  const totalCount = result.recommendations.length
+  // Counted per element, including any past the ones listed (axe-core lists at
+  // most 20 per rule and carries the full count), so the header matches the PDF.
   const severityCounts = useMemo(() => {
     const counts: Record<Severity, number> = { critical: 0, high: 0, medium: 0, low: 0, info: 0 }
-    for (const rec of result.recommendations) counts[rec.severity] += 1
+    for (const group of groups) counts[group.severity] += groupTotal(group)
     return counts
-  }, [result.recommendations])
+  }, [groups])
+  const totalCount = Object.values(severityCounts).reduce((sum, count) => sum + count, 0)
+  const manualReview = result.manual_review ?? []
 
   const filteredGroups = filter === "all" ? groups : groups.filter((group) => group.severity === filter)
   const openGroup = openTitle ? groups.find((group) => group.title === openTitle) : undefined
@@ -115,8 +125,10 @@ export function GroupedFindingsSection({
             )}
 
             {totalCount === 0 ? (
+              // The agent's own summary states what was checked; "in great shape"
+              // would claim more than an automated run can support.
               <p className="mt-5 text-sm text-muted-foreground">
-                Nice and clean — {title.toLowerCase()} is in great shape.
+                {result.summary ?? "No issues found in this category's checks."}
               </p>
             ) : filteredGroups.length === 0 ? (
               <p className="mt-5 text-sm text-muted-foreground">No {filter} issues.</p>
@@ -135,6 +147,8 @@ export function GroupedFindingsSection({
                 ))}
               </ul>
             )}
+
+            <ManualReviewList items={manualReview} />
           </>
         )}
       </CardContent>

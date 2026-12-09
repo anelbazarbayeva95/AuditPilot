@@ -79,6 +79,9 @@ export interface Recommendation {
   /** WCAG success criterion, for accessibility findings — e.g.
    * "WCAG 4.1.2 — Name, Role, Value (Level A)". */
   wcag_criterion?: string | null
+  /** Documentation for the rule behind this finding (for axe-core rules,
+   * Deque University's page for that rule and version). */
+  help_url?: string | null
   /** Stable identifier of the check behind this finding (`empty_button`,
    * `slow_lcp`). Prefer this over `title` when keying lookups — titles are
    * editorial and can be reworded. */
@@ -88,7 +91,9 @@ export interface Recommendation {
   impact?: ImpactLevel | null
   effort?: EffortLevel | null
   timing?: TimingBand | null
-  /** How many distinct elements this finding covers, once grouped. */
+  /** How many distinct elements this finding covers, once grouped. axe-core
+   * findings carry the rule's full element count here, which can exceed the
+   * number of findings listed (axe lists at most 20 per rule). */
   occurrences?: number | null
   /** How to verify the fix landed. */
   validation?: string | null
@@ -150,7 +155,23 @@ export interface CategoryResult {
   coverage?: CategoryCoverage | null
   summary: string | null
   recommendations: Recommendation[]
+  /** Rules the automated engine couldn't decide, for a person to check.
+   * Never scored. Absent on older payloads. */
+  manual_review?: ManualReviewItem[]
   raw_data: RuleRawData | CopyRawData | VisualRawData | Record<string, unknown> | null
+}
+
+/** A rule axe-core could not decide on this page (e.g. text over an image),
+ * listed for manual review rather than counted as a failure. */
+export interface ManualReviewItem {
+  rule_id: string
+  title: string
+  description: string
+  wcag_criterion?: string | null
+  help_url?: string | null
+  element_count: number
+  /** A few of the elements, as text or locator, with axe's reason for each. */
+  examples: string[]
 }
 
 /** `summary` block of StructuredAuditReport (POST /report). */
@@ -245,6 +266,8 @@ export interface RunContext {
   user_agent?: string | null
   scraper_wait_until?: string | null
   wcag_target: string
+  /** e.g. "axe-core 4.14.1 (WCAG 2.0, 2.1 and 2.2 rules, Levels A and AA)". */
+  accessibility_engine?: string | null
   report_version: string
   performance_run?: PerformanceRunConfig | null
   scope_limitations: string[]
