@@ -226,7 +226,7 @@ def _kpi_note(rec: Recommendation, result: CategoryResult) -> str:
     value = measured or (f"{result.score:.0f}/100" if result.score is not None else "not measured")
     return (
         f"Lighthouse performance score ({value}) is the measure of success for the performance "
-        "actions below, not a task in itself — re-run the audit to confirm it moves."
+        "actions in this plan, not a task in itself — re-run the audit to confirm it moves."
     )
 
 

@@ -103,6 +103,7 @@ const LEGACY_TITLE_BY_LABEL: Record<string, string> = {
   "Missing meta description": "Missing Meta Description",
   "Missing H1 heading": "Missing H1",
   "Missing Open Graph tag": "Missing Open Graph Tags",
+  "Lighthouse score below the 90 target": "Low Performance Score",
   "Low Lighthouse performance score": "Low Performance Score",
   "Slow LCP (Largest Contentful Paint)": "Slow Lcp",
   "High CLS (Cumulative Layout Shift)": "High Cls",

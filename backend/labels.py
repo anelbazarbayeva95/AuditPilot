@@ -46,7 +46,7 @@ _LABEL_OVERRIDES: dict[str, str] = {
     "missing_open_graph_tags": "Missing Open Graph tag",
     "missing_image_alt_text": "Missing image alt text",
     # Performance checks
-    "low_performance_score": "Low Lighthouse performance score",
+    "low_performance_score": "Lighthouse score below the 90 target",
     "slow_lcp": "Slow LCP (Largest Contentful Paint)",
     "high_cls": "High CLS (Cumulative Layout Shift)",
     "slow_inp": "Slow INP (Interaction to Next Paint)",
@@ -104,6 +104,11 @@ def round_half_up(value: float) -> int:
     the report's own arithmetic always reproduces the number beside it.
     """
     return int(Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def round_tenth_half_up(value: float) -> float:
+    """One decimal place, halves up: 11.25 -> 11.3, where `%.1f` gives 11.2."""
+    return float(Decimal(str(value)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
 
 
 SCORE_BANDS: tuple[tuple[int, str], ...] = (

@@ -72,7 +72,9 @@ body {
 }
 p { margin: 0 0 5pt; }
 strong, b { font-weight: 600; }
-code { font: 7.6pt/1.45 var(--mono); color: var(--ink-2); word-break: break-all; }
+/* Break inside a word only when it can't fit at all (a long URL), never
+   mid-word in ordinary text: break-all split "Compound" as "Compou / nd". */
+code { font: 7.6pt/1.45 var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
 .muted { color: var(--muted); }
 .meta { font-size: 7.8pt; line-height: 1.45; color: var(--muted); }
 .meta strong { color: var(--ink-2); }
@@ -153,7 +155,7 @@ h3.sub { font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.06em; co
   font: 800 38pt/1.02 var(--display); letter-spacing: -0.02em; margin: 2pt 0 8pt;
   word-break: break-word;
 }
-.cover-url { font: 8.5pt/1.4 var(--mono); color: #b7bbb2; margin-bottom: 2pt; word-break: break-all; }
+.cover-url { font: 8.5pt/1.4 var(--mono); color: #b7bbb2; margin-bottom: 2pt; overflow-wrap: anywhere; }
 .cover-date { font-size: 8.5pt; color: #8b8f86; margin-bottom: 0.38in; }
 
 .cover-scores { display: flex; align-items: center; gap: 0.5in; }
@@ -340,7 +342,9 @@ td.num { font-variant-numeric: tabular-nums; }
 
 .figure { margin: 4pt 0 12pt; break-inside: avoid; }
 .figure img {
-  display: block; width: 100%; max-height: 4.1in; object-fit: contain; object-position: top left;
+  /* Sized by the image itself, so the border hugs the capture: a full-width
+     box with a height cap left an empty strip beside it. */
+  display: block; width: auto; height: auto; max-width: 100%; max-height: 3.4in;
   border: 0.75pt solid var(--border); border-radius: 5pt;
 }
 .figure figcaption { font-size: 7.4pt; color: var(--muted); margin-top: 5pt; }

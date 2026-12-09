@@ -12,7 +12,7 @@ import logging
 from typing import Optional
 
 from actions import build_action_plan
-from labels import humanize, round_half_up
+from labels import humanize, round_half_up, round_tenth_half_up
 from models.schemas import (
     AuditCategory,
     AuditResult,
@@ -164,7 +164,13 @@ def _weighted_overall(
         return None, {}, excluded, "No category produced a score, so no overall score is reported."
 
     normalized = {name: weight / total_weight for name, weight in included.items()}
-    overall = sum(categories[name].score * weight for name, weight in normalized.items())
+    # Rounded once, here, and everything shown derives from this value: the
+    # stored score, the total printed below, and the headline number. Rounding
+    # the raw 85.45 for the explanation (85) while the headline rounded the
+    # stored 85.5 (86) made the report contradict itself on its first page.
+    overall = round_tenth_half_up(
+        sum(categories[name].score * weight for name, weight in normalized.items())
+    )
 
     # The printed arithmetic has to reproduce the printed answer. Rounding the
     # weights to whole percents doesn't: 29% + 24% + 29% + 18% of those scores
@@ -173,8 +179,9 @@ def _weighted_overall(
     # its numbers are checkable. Weights are shown to one decimal, each
     # contribution is shown, and the total is stated before rounding.
     parts = [
-        f"{humanize(name)} {round_half_up(categories[name].score):g} x {weight * 100:.1f}% "
-        f"({categories[name].score * weight:.1f})"
+        f"{humanize(name)} {round_half_up(categories[name].score):g} x "
+        f"{round_tenth_half_up(weight * 100):.1f}% "
+        f"({round_tenth_half_up(categories[name].score * weight):.1f})"
         for name, weight in normalized.items()
     ]
     explanation = (
@@ -185,7 +192,7 @@ def _weighted_overall(
         excluded_text = ", ".join(f"{humanize(name)} ({why})" for name, why in excluded.items())
         explanation += f" Excluded: {excluded_text}. Weights renormalized over the rest."
 
-    return round(overall, 1), normalized, excluded, explanation
+    return overall, normalized, excluded, explanation
 
 
 def _b64(png_bytes: bytes) -> str:

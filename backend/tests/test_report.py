@@ -166,6 +166,25 @@ class TestScoreArithmeticIsCheckable:
         assert round_half_up(62.5) == 63  # not Python's round-half-even 62
         assert round_half_up(61.4) == 61
 
+    def test_headline_and_explanation_agree_on_a_half(self):
+        """The live python.org report: the weighted total was 85.45. The
+        headline rounded the stored 85.5 up to 86 while the explanation
+        rounded the raw value and printed "reported as 85"."""
+        from report import _weighted_overall
+
+        scores = {"accessibility": 100, "seo": 95, "performance": 80, "copy": 68, "visual": 75}
+        categories = {
+            name: CategoryResult(category=AuditCategory(name), score=float(score), recommendations=[])
+            for name, score in scores.items()
+        }
+
+        overall, _, _, explanation = _weighted_overall(categories)
+
+        assert overall == 85.5
+        assert explanation.endswith(f"= 85.5, reported as {round_half_up(overall)}/100.")
+        assert round_half_up(overall) == 86
+        assert "(11.3)" in explanation  # 75 x 15% = 11.25, not shown as 11.2
+
     def test_explanation_states_the_rounded_figure(self):
         report = combine_report(make_audit_result(), make_performance(), make_visual())
 
