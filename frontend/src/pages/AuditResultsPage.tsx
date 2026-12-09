@@ -13,7 +13,7 @@ import { ResultsSubNav, type SubNavItem } from "@/components/audit/ResultsSubNav
 import { VisualReviewCard } from "@/components/audit/VisualReviewCard"
 import { ApiError, downloadReportPdf } from "@/lib/api"
 import { pageCaptureOf } from "@/lib/capture"
-import { findingGroupAnchorId, groupFindingsByTitle } from "@/lib/issueText"
+import { findingGroupAnchorId, groupFindingsByTitle, groupTotal } from "@/lib/issueText"
 import { isCopyRawData, isVisualRawData } from "@/lib/rawData"
 import { actionsOf } from "@/lib/summary"
 import type { StructuredAuditReport } from "@/types/audit"
@@ -134,20 +134,14 @@ export function AuditResultsPage() {
         // per-recommendation list would repeat "Empty Button" many times.
         return groupFindingsByTitle(report.accessibility.recommendations).map((group) => ({
           id: findingGroupAnchorId("accessibility", group.title),
-          label:
-            group.occurrences.length > 1
-              ? `${group.title} · ${group.occurrences.length}`
-              : group.title,
+          label: groupTotal(group) > 1 ? `${group.title} · ${groupTotal(group)}` : group.title,
         }))
       case "seo":
         // Same grouping as Accessibility — SEO's per-image/per-tag checks
         // (e.g. "Missing Alt Text") can also fire more than once per page.
         return groupFindingsByTitle(report.seo.recommendations).map((group) => ({
           id: findingGroupAnchorId("seo", group.title),
-          label:
-            group.occurrences.length > 1
-              ? `${group.title} · ${group.occurrences.length}`
-              : group.title,
+          label: groupTotal(group) > 1 ? `${group.title} · ${groupTotal(group)}` : group.title,
         }))
       case "performance":
         return [

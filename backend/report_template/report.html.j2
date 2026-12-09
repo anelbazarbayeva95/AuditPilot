@@ -335,10 +335,7 @@
     {% endif %}
 
     {% if section.manual_review %}
-    <div class="manual-review">
-      <h3>Needs manual review</h3>
-      <p class="meta">The automated engine could not decide these rules on this page, for example text over an image whose contrast it cannot measure. They are not counted as failures and do not affect the score; each needs a person to check.</p>
-      {% for m in section.manual_review %}
+    {% macro review_item(m) %}
       <div class="review-item">
         <p class="review-title"><span class="chip withheld">Not decided</span> <strong>{{ m.title }}</strong>{% if m.count %} <span class="count">{{ m.count }}</span>{% endif %}</p>
         {% if m.description %}<p>{{ m.description }}</p>{% endif %}
@@ -351,7 +348,17 @@
         <p class="facts">{% if m.standard %}<span class="standard">{{ m.standard }}</span>{% endif %}</p>
         {% if m.reference %}<p class="meta"><strong>Rule reference:</strong> <a href="{{ m.reference.href }}">{{ m.reference.label }}</a></p>{% endif %}
       </div>
-      {% endfor %}
+    {% endmacro %}
+    <div class="manual-review">
+      {# Heading, intro and first item in one unbreakable block: Chromium
+         doesn't honour break-after: avoid, and printed the heading alone at
+         the foot of a page. #}
+      <div class="keep-together">
+        <h3>Needs manual review</h3>
+        <p class="meta">The automated engine could not decide these rules on this page, for example text over an image whose contrast it cannot measure. They are not counted as failures and do not affect the score; each needs a person to check.</p>
+        {{ review_item(section.manual_review[0]) }}
+      </div>
+      {% for m in section.manual_review[1:] %}{{ review_item(m) }}{% endfor %}
     </div>
     {% endif %}
     {% endif %}

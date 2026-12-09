@@ -36,6 +36,7 @@ from models.schemas import (
     Recommendation,
     Severity,
     TimingBand,
+    count_flagged,
 )
 
 _SEVERITY_RANK = {
@@ -48,6 +49,12 @@ _SEVERITY_RANK = {
 _TIMING_RANK = {TimingBand.IMMEDIATE: 0, TimingBand.NEXT_SPRINT: 1, TimingBand.BACKLOG: 2}
 _IMPACT_RANK = {ImpactLevel.HIGH: 0, ImpactLevel.MEDIUM: 1, ImpactLevel.LOW: 2}
 _EFFORT_RANK = {EffortLevel.QUICK: 0, EffortLevel.MODERATE: 1, EffortLevel.INVOLVED: 2}
+# Between two otherwise equal actions, the measured one ranks first: a
+# Lighthouse opportunity with a measured saving is better grounded than a
+# model's suggestion, and a ten-item plan shouldn't cut the former on
+# insertion order.
+_DETECTION_RANK = {DetectionMethod.AUTOMATED: 0, DetectionMethod.MANUAL: 1,
+                   DetectionMethod.AI_GENERATED: 2}
 
 
 @dataclass(frozen=True)
@@ -214,6 +221,39 @@ _register(
 )
 _register(
     _ActionSpec(
+        key="aria-structure",
+        title="Make ARIA roles match the page structure",
+        description=(
+            "Some roles only make sense inside, or around, particular other roles: a treeitem "
+            "belongs in a tree, a menuitem in a menu, and a tree must contain treeitems. For each "
+            "flagged element, either complete the pattern or remove the role and let the native "
+            "HTML element speak for itself. Plain navigation lists rarely need widget roles such "
+            "as tree or menubar, so removing them is usually the smaller fix."
+        ),
+        standard=cite("1.3.1"),
+    ),
+    "aria-required-parent",
+    "aria-required-children",
+)
+_register(
+    _ActionSpec(
+        key="list-structure",
+        title="Fix the list markup",
+        description=(
+            "Keep each <ul> and <ol> to <li> children (plus <script> or <template>), and each "
+            "<li> inside a <ul> or <ol>; the same for <dl>, <dt> and <dd>. An ARIA role on a "
+            "list or its items is a common cause: the role replaces the list semantics that "
+            "screen readers announce, such as \"list, 6 items\"."
+        ),
+        standard=cite("1.3.1"),
+    ),
+    "list",
+    "listitem",
+    "definition-list",
+    "dlitem",
+)
+_register(
+    _ActionSpec(
         key="frame-titles",
         title="Title every frame",
         description=(
@@ -301,6 +341,7 @@ def build_action_plan(
     omission.
     """
     actions: dict[str, ActionItem] = {}
+    closed: dict[str, list[Recommendation]] = {}
     kpis: list[str] = []
 
     for name, result in categories.items():
@@ -310,7 +351,21 @@ def build_action_plan(
             if _is_outcome_metric(rec):
                 kpis.append(_kpi_note(rec, result))
                 continue
-            _merge(actions, rec, name)
+            closed.setdefault(_merge(actions, rec, name), []).append(rec)
+
+    for key, recs in closed.items():
+        action = actions[key]
+        action.findings_resolved = count_flagged(recs)
+        axe_rules = [r for r in dict.fromkeys(rec.rule_id for rec in recs if _is_axe(rec)) if r]
+        if axe_rules:
+            # The findings' own validation is about one element; an action
+            # covers every element its rules flagged.
+            action.validation = (
+                "Re-run this audit, or axe DevTools on the page, and confirm "
+                + ("this rule no longer reports any element."
+                   if len(axe_rules) == 1 else
+                   "none of these rules reports an element any more.")
+            )
 
     # Performance work comes from the measured opportunities rather than from
     # the threshold findings: "Eliminate render-blocking resources: main.css,
@@ -340,7 +395,13 @@ def _kpi_note(rec: Recommendation, result: CategoryResult) -> str:
     )
 
 
-def _merge(actions: dict[str, ActionItem], rec: Recommendation, category: str) -> None:
+def _is_axe(rec: Recommendation) -> bool:
+    return bool(rec.help_url) and rec.category.value == "accessibility"
+
+
+def _merge(actions: dict[str, ActionItem], rec: Recommendation, category: str) -> str:
+    """Fold one finding into its action and return the action's key.
+    `findings_resolved` is set afterwards, from every finding merged."""
     spec = _ACTION_BY_RULE.get(rec.rule_id or "")
     key = spec.key if spec else (rec.rule_id or rec.title)
 
@@ -366,9 +427,8 @@ def _merge(actions: dict[str, ActionItem], rec: Recommendation, category: str) -
             validation=rec.validation,
             owner=rec.owner,
         )
-        return
+        return key
 
-    existing.findings_resolved += 1
     if category not in existing.categories:
         existing.categories.append(category)
     if rec.rule_id and rec.rule_id not in existing.rule_ids:
@@ -387,6 +447,7 @@ def _merge(actions: dict[str, ActionItem], rec: Recommendation, category: str) -
         existing.primary_standard = rec.wcag_criterion
     if existing.validation is None:
         existing.validation = rec.validation
+    return key
 
 
 def _action_description(spec: Optional[_ActionSpec], rec: Recommendation) -> str:
@@ -395,7 +456,7 @@ def _action_description(spec: Optional[_ActionSpec], rec: Recommendation) -> str
     contrast is 2.84:1"), which would misdescribe a fix covering several."""
     if spec and spec.description:
         return spec.description
-    if rec.help_url and rec.category.value == "accessibility":
+    if _is_axe(rec):
         return (
             "Fix each element listed under this rule in the accessibility findings. The rule's "
             "reference page lists the accepted ways to pass it."
@@ -456,6 +517,7 @@ def _sort_key(action: ActionItem) -> tuple:
         _TIMING_RANK.get(action.timing, 3),
         _IMPACT_RANK.get(action.impact, 3),
         _SEVERITY_RANK.get(action.severity, 9),
+        _DETECTION_RANK.get(action.detection, 3),
         _EFFORT_RANK.get(action.effort, 3),
         -action.findings_resolved,
     )

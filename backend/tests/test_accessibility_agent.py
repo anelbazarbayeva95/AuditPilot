@@ -26,8 +26,11 @@ from models.schemas import (
     ConfidenceLevel,
     DetectionMethod,
     EffortLevel,
+    Recommendation,
     ScrapedPageData,
     Severity,
+    count_flagged,
+    count_flagged_by_severity,
 )
 
 
@@ -325,9 +328,87 @@ class TestActionPlan:
         from actions import build_action_plan
 
         rule = AxeRuleResult(
-            id="definition-list", impact="serious", help="<dl> elements must only directly contain "
-            "properly-ordered <dt> and <dd> groups", help_url="https://dequeuniversity.com/rules/axe/4.14/definition-list",
-            tags=["wcag2a", "wcag131"], node_count=1, nodes=[AxeNode(target="dl", selector="main > dl")],
+            id="scrollable-region-focusable", impact="serious",
+            help="Scrollable region must have keyboard access",
+            help_url="https://dequeuniversity.com/rules/axe/4.14/scrollable-region-focusable",
+            tags=["wcag2a", "wcag211"], node_count=1,
+            nodes=[AxeNode(target="div", selector="main > div")],
         )
         [action], _ = build_action_plan({"accessibility": build_result(run_of([rule]))})
         assert action.description.startswith("Fix each element listed under this rule")
+
+    def test_an_action_counts_every_element_its_rule_flagged(self):
+        """python.org: 57 elements flagged, 20 listed. "Closes 20 findings"
+        beside a category summary saying 57 was a contradiction."""
+        from actions import build_action_plan
+
+        nodes = [contrast_node(selector=f"li:nth-of-type({i})") for i in range(20)]
+        result = build_result(run_of([contrast_rule(*nodes, node_count=57)]))
+        [action], _ = build_action_plan({"accessibility": result})
+
+        assert len(result.recommendations) == 20
+        assert action.findings_resolved == 57
+        assert count_flagged(result.recommendations) == 57
+        assert count_flagged_by_severity(result.recommendations) == {"high": 57}
+
+    def test_findings_without_a_rule_total_count_once_each(self):
+        seo = [Recommendation(title="Missing alt", description="d", severity=Severity.MEDIUM,
+                              category=AuditCategory.SEO, rule_id="missing_image_alt_text")
+               for _ in range(3)]
+        listed = build_result(run_of([contrast_rule(contrast_node(), node_count=9)])).recommendations
+        assert count_flagged(seo) == 3
+        assert count_flagged(seo + listed) == 12
+
+    def test_aria_structure_rules_are_one_fix(self):
+        from actions import build_action_plan
+
+        def rule(rule_id, n):
+            return AxeRuleResult(
+                id=rule_id, impact="critical", help=rule_id,
+                help_url=f"https://dequeuniversity.com/rules/axe/4.14/{rule_id}",
+                tags=["wcag2a", "wcag131"], node_count=n,
+                nodes=[AxeNode(target="li", selector=f"#{rule_id}-{i}") for i in range(min(n, 20))],
+            )
+
+        actions, _ = build_action_plan({"accessibility": build_result(run_of(
+            [rule("aria-required-parent", 57), rule("aria-required-children", 4),
+             rule("list", 8), rule("listitem", 25)]))})
+        by_key = {a.key: a for a in actions}
+
+        assert set(by_key) == {"aria-structure", "list-structure"}
+        assert by_key["aria-structure"].findings_resolved == 61
+        assert by_key["list-structure"].findings_resolved == 33
+        assert "Fix each element listed" not in by_key["aria-structure"].description
+        assert by_key["aria-structure"].validation.endswith(
+            "none of these rules reports an element any more.")
+
+    def test_action_validation_covers_every_element(self):
+        from actions import build_action_plan
+
+        [action], _ = build_action_plan({"accessibility": build_result(run_of([contrast_rule()]))})
+        assert action.validation == ("Re-run this audit, or axe DevTools on the page, and confirm "
+                                     "this rule no longer reports any element.")
+        assert "this element" not in action.validation
+
+    def test_measured_action_outranks_an_equal_model_suggestion(self):
+        """python.org: the plan's ten slots went to model suggestions and the
+        Lighthouse opportunities the summary called the largest were cut, on
+        insertion order alone."""
+        from actions import build_action_plan
+        from models.schemas import (CategoryResult, ConfidenceLevel, DetectionMethod, EffortLevel,
+                                    ImpactLevel, TimingBand)
+
+        def rec(rule_id, detection, category):
+            return Recommendation(
+                title=rule_id, description="d", severity=Severity.MEDIUM, category=category,
+                rule_id=rule_id, detection=detection, impact=ImpactLevel.MEDIUM,
+                effort=EffortLevel.MODERATE, timing=TimingBand.NEXT_SPRINT,
+                confidence=ConfidenceLevel.HIGH,
+            )
+
+        copy = CategoryResult(category=AuditCategory.COPY, score=75, summary="s", recommendations=[
+            rec("cta_quality", DetectionMethod.AI_GENERATED, AuditCategory.COPY)])
+        seo = CategoryResult(category=AuditCategory.SEO, score=95, summary="s", recommendations=[
+            rec("missing_meta_description", DetectionMethod.AUTOMATED, AuditCategory.SEO)])
+        actions, _ = build_action_plan({"copy": copy, "seo": seo})
+        assert [a.key for a in actions] == ["meta-description", "copy-cta"]

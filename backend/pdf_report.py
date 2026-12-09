@@ -64,6 +64,8 @@ from models.schemas import (
     ScreenshotQuality,
     Severity,
     StructuredAuditReport,
+    count_flagged,
+    count_flagged_by_severity,
 )
 
 logger = logging.getLogger(__name__)
@@ -365,8 +367,9 @@ def _largest_measured_saving(view: _ReportView) -> Optional[tuple[str, str]]:
 def _overall_verdict(view: _ReportView) -> str:
     """One sentence a reader can act on, built only from what was measured."""
     recs = view.all_recommendations()
-    critical = [r for r in recs if r.severity is Severity.CRITICAL]
-    high = [r for r in recs if r.severity is Severity.HIGH]
+    by_severity = count_flagged_by_severity(recs)
+    critical = by_severity.get(Severity.CRITICAL.value, 0)
+    high = by_severity.get(Severity.HIGH.value, 0)
     excluded = list(((view.summary.excluded_categories if view.summary else {}) or {}).items())
 
     if not recs:
@@ -376,16 +379,16 @@ def _overall_verdict(view: _ReportView) -> str:
         # every one of them is high describes a document the reader isn't
         # holding.
         if critical and high:
-            urgency = (f"{pluralize(len(critical), 'critical')} and "
-                       f"{pluralize(len(high), 'high-severity finding')}")
+            urgency = (f"{pluralize(critical, 'critical')} and "
+                       f"{pluralize(high, 'high-severity finding')}")
         elif critical:
-            urgency = pluralize(len(critical), "critical finding")
+            urgency = pluralize(critical, "critical finding")
         elif high:
-            urgency = pluralize(len(high), "high-priority finding")
+            urgency = pluralize(high, "high-priority finding")
         else:
             urgency = "no high or critical findings"
         sentence = (
-            f"{pluralize(len(recs), 'finding')} across "
+            f"{pluralize(count_flagged(recs), 'finding')} across "
             f"{pluralize(len({r.category for r in recs}), 'category', 'categories')}, "
             f"including {urgency}."
         )
@@ -407,7 +410,7 @@ def _scorecard_row(name: str, cat: Optional[CategoryResult]) -> dict[str, Any]:
         "short": (score["value"] if score["value"] is not None
                   else "Withheld" if cat.score_status is ScoreStatus.INSUFFICIENT_EVIDENCE
                   else "Not run"),
-        "findings": (str(len(cat.recommendations))
+        "findings": (str(count_flagged(cat.recommendations))
                      if cat.score_status is ScoreStatus.SCORED else "—"),
         "provenance": _category_provenance(cat),
         "priority": _priority_cell(cat),

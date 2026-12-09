@@ -22,6 +22,7 @@ from models.schemas import (
     ReportSummary,
     ScoreStatus,
     StructuredAuditReport,
+    count_flagged_by_severity,
 )
 from screenshot import PageScreenshots
 
@@ -83,9 +84,7 @@ def combine_report(
     ]
     recommendations.sort(key=lambda r: _SEVERITY_RANK.get(r.severity.value, 99))
 
-    issue_counts: dict[str, int] = {}
-    for rec in recommendations:
-        issue_counts[rec.severity.value] = issue_counts.get(rec.severity.value, 0) + 1
+    issue_counts = count_flagged_by_severity(recommendations)
 
     if excluded:
         logger.info("report.combine categories_excluded=%s", excluded)

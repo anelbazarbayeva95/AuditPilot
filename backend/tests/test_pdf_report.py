@@ -610,6 +610,35 @@ class TestAxeFindings:
         assert "17 further occurrences listed in the Appendix." in text
         assert "25 more elements flagged by the same rule are counted but not listed" in text
 
+    def test_every_count_includes_unlisted_elements(self):
+        """The category summary said 102 elements while the scorecard said 60
+        and the plan "Closes 20 findings": they counted only listed elements."""
+        from tests.test_accessibility_agent import contrast_node, contrast_rule
+
+        nodes = [contrast_node(selector=f"p:nth-of-type({i})") for i in range(20)]
+        html = render(self.report([contrast_rule(*nodes, node_count=45)]))
+        summary = section(html, 'id="summary"', 'id="actions"')
+        plan = section(html, 'id="actions"', 'id="findings"')
+
+        assert "Accessibility 90/100 Excellent 45 Measured" in summary
+        assert "47 findings across 3 categories, including 46 high-priority findings." in summary
+        assert "Closes 45 findings" in plan
+        assert "Closes 20 findings" not in plan
+
+    def test_manual_review_heading_stays_with_its_first_item(self):
+        from models.schemas import AxeCheck, AxeNode
+        from tests.test_accessibility_agent import contrast_rule
+
+        undecided = contrast_rule(AxeNode(target="div > p", context="Over image", any=[AxeCheck(
+            id="color-contrast", message="Element's background color could not be determined")]))
+        html = render(self.report(incomplete=[undecided]))
+        start = html.index('<div class="keep-together">')
+        first_item = html.index('class="review-item"', start)
+        # Nothing closes between the wrapper opening and the first item, so the
+        # heading and that item sit in the same unbreakable block.
+        assert "Needs manual review" in html[start:first_item]
+        assert "</div>" not in html[start:first_item]
+
     def test_manual_review_is_listed_apart_and_unscored(self):
         from models.schemas import AxeCheck, AxeNode
         from tests.test_accessibility_agent import contrast_rule

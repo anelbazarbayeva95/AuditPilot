@@ -777,6 +777,43 @@ class Recommendation(BaseModel):
     evidence: Optional[Evidence] = None
 
 
+def _flagged_groups(recs) -> list[list[Recommendation]]:
+    """Findings grouped so each group is counted once at its full size.
+
+    axe-core lists at most `MAX_NODES_PER_RULE` elements per rule and every
+    listed finding carries the rule's full count in `occurrences`; those group
+    by category and rule. Every other finding is its own group of one.
+    """
+    groups: dict[tuple, list[Recommendation]] = {}
+    for rec in recs:
+        key = ((rec.category, rec.rule_id or rec.title) if rec.occurrences
+               else ("single", id(rec)))
+        groups.setdefault(key, []).append(rec)
+    return list(groups.values())
+
+
+def _group_size(group: list[Recommendation]) -> int:
+    return max([len(group)] + [rec.occurrences or 0 for rec in group])
+
+
+def count_flagged(recs) -> int:
+    """How many findings these are, counting the elements a rule flagged but
+    didn't list. Every count a report prints goes through this, so the
+    scorecard, the headline and the action plan agree with the category
+    summary ("5 rules failed, on 102 elements") instead of counting the 20
+    listed per rule."""
+    return sum(_group_size(group) for group in _flagged_groups(recs))
+
+
+def count_flagged_by_severity(recs) -> dict[str, int]:
+    """`count_flagged`, keyed by severity value."""
+    counts: dict[str, int] = {}
+    for group in _flagged_groups(recs):
+        severity = group[0].severity.value
+        counts[severity] = counts.get(severity, 0) + _group_size(group)
+    return counts
+
+
 class ActionItem(BaseModel):
     """One unit of work in the priority action plan.
 
@@ -794,7 +831,11 @@ class ActionItem(BaseModel):
         default_factory=list, description="Every category this one fix benefits."
     )
     rule_ids: list[str] = Field(default_factory=list)
-    findings_resolved: int = 1
+    findings_resolved: int = Field(
+        default=1,
+        description="Findings this fix closes, counted with `count_flagged`: an axe-core rule "
+        "counts every element it flagged, not only the ones listed.",
+    )
     severity: Severity
     impact: Optional[ImpactLevel] = None
     effort: Optional[EffortLevel] = None

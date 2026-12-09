@@ -318,6 +318,7 @@ td.num { font-variant-numeric: tabular-nums; }
 /* Undecided rules: withheld slate, never a severity colour, because they are
    not failures. */
 .manual-review { margin-top: 12pt; }
+.keep-together { break-inside: avoid; }
 .manual-review > h3 { font-size: 10.5pt; margin-bottom: 3pt; }
 .review-item {
   border: 0.75pt dashed var(--border); border-left: 3pt solid var(--withheld); border-radius: 7pt;
