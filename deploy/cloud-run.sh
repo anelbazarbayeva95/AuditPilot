@@ -122,6 +122,9 @@ fi
 
 cat <<NEXT
 
-Next: in Vercel, set VITE_API_BASE_URL=$URL for the frontend project, then
-redeploy it. The value is baked in at build time, so saving it is not enough.
+Cloud Run gives a service two URLs (the "Service URL" above and this one);
+both reach the same revision. If the frontend already points at either, there
+is nothing to change. Otherwise, for a first deploy: in Vercel, set
+VITE_API_BASE_URL=$URL for the frontend project, then redeploy it. The value
+is baked in at build time, so saving it is not enough.
 NEXT
