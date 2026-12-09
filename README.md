@@ -16,6 +16,7 @@ Give AuditPilot one URL. It renders the page once, runs five analysis agents in 
 - **Frontend:** React, TypeScript, Vite, Tailwind, shadcn/ui, recharts
 - **Backend:** FastAPI (Python)
 - **Rendering and scraping:** Playwright (Chromium)
+- **Accessibility engine:** axe-core 4.14.1 (vendored, MPL-2.0), WCAG 2.0, 2.1 and 2.2 Level A and AA rules, run inside the scraped page
 - **Measurement:** Lighthouse, run through `npx lighthouse`
 - **Model judgments:** Gemini 2.5 Flash through the `google-genai` SDK (text for Copy, vision for Visual)
 - **PDF export:** HTML and CSS (Jinja), printed by headless Chromium, with metadata set through pypdf
@@ -26,9 +27,9 @@ Give AuditPilot one URL. It renders the page once, runs five analysis agents in 
 flowchart TD
     UI["React dashboard"] -- "POST /report/jobs, then poll GET /report/jobs/{id}" --> JM["JobManager (jobs.py)"]
     JM --> SSRF["url_safety<br/>rejects private, loopback and metadata IPs,<br/>before and during the render"]
-    SSRF --> SCRAPE["scraper.py<br/>one Playwright render to ScrapedPageData"]
+    SSRF --> SCRAPE["scraper.py<br/>one Playwright render, axe-core run in the same page,<br/>to ScrapedPageData"]
 
-    SCRAPE --> A11Y["Accessibility agent<br/>rule-based"]
+    SCRAPE --> A11Y["Accessibility agent<br/>axe-core results"]
     SCRAPE --> SEO["SEO agent<br/>rule-based"]
     SCRAPE --> COPY["Copy agent<br/>Gemini text"]
     SCRAPE --> PERF["Performance agent<br/>Lighthouse"]
@@ -68,13 +69,28 @@ The report keeps three different statements apart: `scored`, `insufficient_evide
 - `section`: the nearest landmark
 - `context`: the offending value, such as an image src or a field name
 - `evidence`: measured value, threshold and a DOM excerpt
-- `wcag_criterion`: from a fixed per-check map
+- `wcag_criterion`: the WCAG success criterion, named from the rule's own tags
+- `help_url`: the rule's documentation, for axe-core findings
 
 `detection` and `confidence` separate a measurement from a model's opinion. The dashboard marks each finding as measured or judgment, and the PDF keeps the same distinction.
 
-Scores show their arithmetic. `score_with_explanation()` produces lines like `100 - [7 x button with no accessible name = -70 (capped at -30)] = 70`, and each category prints its coverage. A clean SEO run says "No issues found across the 6 on-page checks performed. 10 further SEO areas were not tested", not "No SEO issues detected".
+Scores show their arithmetic. Accessibility prints lines like `100 - [elements must meet minimum color contrast ratio thresholds (high, 12 elements) = -10; ...] = 80`, SEO lines like `100 - [1 x missing meta description = -5] = 95`, and each category prints its coverage. A clean SEO run says "No issues found across the 6 on-page checks performed. 10 further SEO areas were not tested", not "No SEO issues detected".
 
-The Visual agent can refuse to judge. `render_quality.py` measures the captured screenshot first. If the page didn't finish rendering, the category becomes `insufficient_evidence` and Gemini is never asked. This check was added after a real audit described a "large, centrally placed headline" in a screenshot that was 71% one flat colour.
+### Accessibility is axe-core, and AuditPilot does what surrounds it
+
+The Accessibility category used to be five hand-written checks. An evaluation against axe-core (below) showed they were a narrow subset of what can be tested automatically, with no colour contrast or ARIA validity at all, so the category now runs [axe-core](https://github.com/dequelabs/axe-core), the engine behind Lighthouse's accessibility score. It is vendored (`backend/vendor/axe-core/`, checksum recorded) so every environment runs the same version, and injected through the DevTools protocol into the page the scraper already loaded, so a site's Content-Security-Policy doesn't block it and the findings describe the same DOM as the rest of the report.
+
+AuditPilot's own work is what happens to the result (`agents/accessibility.py`):
+
+- Every flagged element is resolved to AuditPilot's selector and landmark, so it can be outlined on the screenshot like any other finding.
+- Each finding cites its WCAG criterion by number and name, links the rule's documentation, and for contrast prints the measured ratio, the two colours and the required ratio.
+- The score deducts once per failing rule, by axe-core's impact rating, not once per element: forty low-contrast links are one contrast problem with one fix. The element count is printed beside each deduction.
+- Rules axe-core can't decide, such as text over a background image, are listed under "Needs manual review" and never scored. "This fails" and "we couldn't tell" are different claims.
+- If axe-core didn't run, the category reads "Analysis failed" rather than a clean score nobody measured.
+
+### The Visual agent can refuse to judge
+
+`render_quality.py` measures the captured screenshot first. If the page didn't finish rendering, the category becomes `insufficient_evidence` and Gemini is never asked. This check was added after a real audit described a "large, centrally placed headline" in a screenshot that was 71% one flat colour.
 
 The Copy and Visual judgments run at temperature 0, so auditing the same page twice gives close to the same verdict. At the earlier setting of 0.3, two python.org audits 28 seconds apart scored Copy 65 and 60. Gemini isn't fully deterministic even at 0, and Lighthouse timings vary by a few points between runs, so treat a difference of a few points between two audits as noise. The Copy agent sees only the headings and buttons a visitor can see. It doesn't judge hidden slide titles or buttons inside closed menus.
 
@@ -104,27 +120,11 @@ The page is printed with JavaScript disabled, the browser offline, every non-`da
 
 The reasoning behind all of the above, including two external reviews of the report and which of their suggestions were deliberately *not* implemented, is in [docs/report-quality-action-plan.md](docs/report-quality-action-plan.md). Visual semantics are in [docs/design-system.md](docs/design-system.md).
 
-## Evaluation: accessibility findings vs axe-core
+## Evaluation
 
-`eval/compare_axe.py` runs AuditPilot and [axe-core](https://github.com/dequelabs/axe-core) 4.14.1 on the same page load and compares the four checks they share. The latest run, on GitHub Actions on 8 Dec 2026, covered 30 public home pages (government, university, nonprofit, news, documentation, commerce). 23 of them loaded; the rest returned 403 or 429 to automated browsers.
+`eval/run_sites.py` runs the production page-reading sequence (settle, DOM extraction, axe-core) on 30 public home pages on GitHub Actions and reports whether axe-core ran on each, how many flagged elements resolved to AuditPilot's selectors, which rules pages fail most, and how many rules needed manual review. A self-test on a fixture page with known problems fails the run if any element is flagged that shouldn't be, or missed. Method, results and limitations are in [eval/](eval/README.md).
 
-| AuditPilot check | axe-core rule(s) | Both flag | AuditPilot only | axe only | Neither | Cohen's κ | Elements (AuditPilot / axe) |
-|---|---|---|---|---|---|---|---|
-| Missing alt text | `image-alt` | 0 | 0 | 0 | 23 | n/a | 0 / 0 |
-| Button with no accessible name | `button-name`, `input-button-name`, `aria-command-name` | 2 | 1 | 0 | 20 | 0.78 | 3 / 3 |
-| Form field with no label | `label`, `select-name` | 0 | 3 | 0 | 20 | 0.00 | 3 / 0 |
-| Missing page title | `document-title` | 0 | 0 | 0 | 23 | n/a | 0 / 0 |
-
-Counts are sites unless the column says elements.
-
-**What the evaluation found, and what changed:**
-
-- **AuditPilot missed nothing axe found.** The "axe only" column is 0 for every check, in this run and the first one.
-- **The first run (7 Dec) showed AuditPilot over-reporting.** It flagged 11 images and 12 buttons where axe flagged 0 and 3. Nearly all of the extras were elements hidden from assistive technology, such as inactive carousel slides and closed menus. AuditPilot now skips those, as axe does, and says how many it skipped in each report's summary (1,117 across these 23 sites). Images now agree exactly, and buttons went from κ 0.42 to 0.78. On python.org, the "5 H1 headings" finding disappeared: 4 of them were hidden slideshow titles.
-- **The one button disagreement was an AuditPilot bug, now fixed.** On usa.gov, the search button's only name is the `alt="Search"` of the icon inside it, and AuditPilot's name computation didn't read icons. It now reads an icon's `alt`, `aria-label` or SVG `<title>`, and skips icons marked `aria-hidden`, as browsers do. The fixture in `eval/` covers both cases.
-- **The three form-field disagreements are a stricter rule.** Each field is named only by a `title` or `placeholder` attribute. axe-core accepts that as a name; AuditPilot still asks for a real label, because a placeholder disappears once the user types. One case shows why: a donation field whose only "label" is the placeholder `2.75`. These findings are now low severity, and they say which attribute supplied the name. Before this change they wrongly said the name was empty.
-
-This is a small sample of home pages, and axe-core is a reference, not ground truth. Method, per-element data with DOM excerpts, and limitations are in [eval/](eval/README.md).
+The switch to axe-core came out of an earlier version of this evaluation, which compared the five hand-written checks with axe-core on the same DOM of the same sites. They matched on page titles and alt text and nearly matched on unnamed buttons (κ 0.78), but the hand-written label check flagged fields axe-core accepts, and the checks missed every rule outside those five. That comparison is kept in `eval/results/archive-2026-12-08-handwritten-vs-axe/`.
 
 ## Quick start (Docker Compose)
 
@@ -168,7 +168,7 @@ cd backend
 pytest -q
 ```
 
-The suite has 338 tests. Gemini, Lighthouse and HTTP are faked, so it needs no network or API key. Five of them print real PDFs and need Chromium: they skip locally without it, and CI installs Chromium and requires them to run. CI also runs the frontend lint and build and a `docker compose build` on every push.
+The suite has 327 tests. Gemini, Lighthouse and HTTP are faked, so it needs no network or API key. Twelve need Chromium: five print real PDFs and seven run axe-core in a real page. They skip locally without it; CI installs Chromium and requires them to run. CI also runs the frontend lint and build and a `docker compose build` on every push.
 
 ## API
 
@@ -205,6 +205,7 @@ backend/
 ├── report_signing.py       # HMAC signatures on finished reports
 ├── actions.py              # findings -> consolidated action plan
 ├── scraper.py              # Playwright render -> ScrapedPageData
+├── axe_runner.py           # runs the vendored axe-core in the scraped page
 ├── screenshot.py           # full-page and viewport captures
 ├── render_quality.py       # detects blank or unfinished captures
 ├── url_safety.py           # SSRF guards: URL check, browser routing, safe fetch
@@ -215,13 +216,14 @@ backend/
 ├── agents/                 # accessibility, seo, copy, performance, visual,
 │                           # scoring, prioritization, suggestions, prompts/
 ├── models/schemas.py       # Pydantic models: the evidence model lives here
+├── vendor/axe-core/        # axe.min.js, unmodified, with its licence and checksum
 └── tests/
 frontend/src/
 ├── pages/                  # UrlInput -> AuditProgress -> AuditResults
 ├── components/audit/       # dashboard sections, finding cards and drawer
 ├── lib/                    # API client, summary, issue text, score bands, metrics
 └── types/audit.ts          # hand-written mirror of models/schemas.py
-eval/                       # AuditPilot vs axe-core comparison: script, site list, results
+eval/                       # accessibility pipeline on real pages: script, sites, results
 docs/
 ├── report-quality-action-plan.md
 ├── design-system.md
@@ -243,4 +245,4 @@ The script enables the APIs, stores the Gemini key and a report-signing key in S
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The vendored axe-core in `backend/vendor/axe-core/` is © Deque Systems and licensed under the Mozilla Public License 2.0; its licence files are alongside it. The embedded report fonts are under the SIL Open Font License.

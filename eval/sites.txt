@@ -1,4 +1,4 @@
-# Public sites for the AuditPilot vs axe-core comparison (eval/compare_axe.py).
+# Public sites for the accessibility pipeline evaluation (eval/run_sites.py).
 # A mix of government, university, nonprofit, cultural, news, documentation
 # and commerce sites, all home pages. One URL per line; # starts a comment.
 

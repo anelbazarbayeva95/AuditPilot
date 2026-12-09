@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <!--
-  Harness self-test page for compare_axe.py. The expected counts are written
-  next to each element so a change in either tool's behaviour shows up as a
-  mismatch in `python eval/compare_axe.py --self-test`.
+  Self-test page for eval/run_sites.py. What axe-core must flag is written
+  next to each element; `python eval/run_sites.py --self-test` fails if the
+  pipeline flags anything else, misses one, or can't resolve a flagged element
+  to AuditPilot's selector and landmark.
 
-  No <title>: both tools should flag the page title.
+  No <title>: document-title.
 -->
 <html lang="en">
 <head>
@@ -13,32 +14,32 @@
 <body>
   <main>
     <h1>First heading</h1>
-    <h1>Second heading</h1>  <!-- AuditPilot: multiple_h1. axe: no equivalent rule. -->
-    <h1 style="display:none">Hidden slide heading</h1>  <!-- hidden: AuditPilot's count stays at 2 -->
+    <h1>Second heading</h1>  <!-- not a WCAG failure: no rule (SEO reports it) -->
+    <h1 style="display:none">Hidden slide heading</h1>
 
-    <img src="a.png">                       <!-- both flag -->
-    <img src="b.png" alt="">                <!-- neither: decorative -->
+    <img src="a.png">                       <!-- image-alt -->
+    <img src="b.png" alt="">                <!-- passes: decorative -->
     <img src="c.png" alt="A described image">
-    <img src="d.png" aria-label="Named by ARIA">  <!-- axe passes; AuditPilot flags (no alt attribute) -->
-    <img src="e.png" style="display:none">  <!-- hidden: neither flags -->
-    <img src="f.png" style="position:absolute; left:-9999px">  <!-- off-screen but exposed: both flag -->
-    <img src="g.png" style="opacity:0">     <!-- transparent but exposed: both flag -->
+    <img src="d.png" aria-label="Named by ARIA">  <!-- passes: named by ARIA -->
+    <img src="e.png" style="display:none">  <!-- hidden: not checked -->
+    <img src="f.png" style="position:absolute; left:-9999px">  <!-- off-screen but exposed: image-alt -->
+    <img src="g.png" style="opacity:0">     <!-- transparent but exposed: image-alt -->
 
-    <button></button>                       <!-- both flag -->
-    <button aria-label="Close"></button>
+    <button></button>                       <!-- button-name; target-size (a few px wide, next to the next one) -->
+    <button aria-label="Close"></button>    <!-- named, but target-size for the same reason -->
     <button>Submit</button>
-    <div role="button"></div>               <!-- both flag (axe: aria-command-name) -->
-    <input type="submit" value="">          <!-- both flag (axe: input-button-name) -->
-    <button><img src="search.png" alt="Search"></button>  <!-- named by the icon's alt: neither flags -->
-    <button><svg aria-hidden="true" width="10" height="10"></svg></button>  <!-- decorative icon only: both flag -->
-    <button style="display:none"></button>  <!-- hidden: neither flags -->
-    <div aria-hidden="true"><button></button></div>  <!-- hidden from AT: neither flags -->
+    <div role="button"></div>               <!-- aria-command-name -->
+    <input type="submit" value="">          <!-- input-button-name -->
+    <button><img src="search.png" alt="Search"></button>  <!-- passes: named by the icon's alt -->
+    <button><svg aria-hidden="true" width="10" height="10"></svg></button>  <!-- decorative icon only: button-name -->
+    <button style="display:none"></button>  <!-- hidden: not checked -->
+    <div aria-hidden="true"><button></button></div>  <!-- aria-hidden-focus: still focusable, though hidden from screen readers -->
 
-    <input type="text" name="unlabelled">   <!-- both flag -->
-    <input type="text" name="placeholder_only" placeholder="Email">  <!-- axe passes; AuditPilot flags -->
+    <input type="text" name="unlabelled">   <!-- label -->
+    <input type="text" name="placeholder_only" placeholder="Email">  <!-- passes: placeholder names it (weak, but WCAG-valid) -->
     <label for="ok">Name</label><input type="text" id="ok" name="ok">
-    <select name="choice"><option>One</option></select>  <!-- both flag (axe: select-name) -->
-    <div style="display:none"><input type="email" name="honeypot"></div>  <!-- hidden: neither flags -->
+    <select name="choice"><option>One</option></select>  <!-- select-name -->
+    <div style="display:none"><input type="email" name="honeypot"></div>  <!-- hidden: not checked -->
   </main>
 </body>
 </html>
