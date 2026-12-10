@@ -39,7 +39,7 @@ npm run build           # tsc -b && vite build
 npm run lint            # oxlint
 ```
 
-No frontend test runner is configured, so `npx tsc -b --noEmit` plus `npm run build` is the whole automated safety net — anything beyond type-correctness has to be verified by actually looking at the page (see "Verifying changes" below). `dist/` is not tracked; for a scratch build elsewhere, pass `--outDir` to `vite build`. The progress and results routes and the charts section are lazy-loaded chunks, which keeps the landing page small: don't import them eagerly from `App.tsx` or `UrlInputPage`.
+No frontend test runner is configured, so `npx tsc -b --noEmit` plus `npm run build` is the whole automated safety net — anything beyond type-correctness has to be verified by actually looking at the page (see "Verifying changes" below). `dist/` is not tracked; for a scratch build elsewhere, pass `--outDir` to `vite build`. The progress and results routes and the charts section are lazy-loaded chunks, which keeps the landing page small: don't import them eagerly from `App.tsx` or `UrlInputPage`. Landing-page motion is plain CSS plus `lib/motion.ts` (`useInView`, `useCountUp`, `staggerDelay`), no animation library, and every effect has a reduced-motion end state. The hero headline slides but never fades, because a heading painted at opacity 0 delays the page's own LCP. The sample card's band label waits for its count-up to finish, since "52 /100 · Good" mid-count would contradict the scale.
 
 ### Verifying changes
 

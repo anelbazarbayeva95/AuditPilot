@@ -1,5 +1,7 @@
 import { Calculator, EyeOff, Gauge, Sparkles } from "lucide-react"
 
+import { staggerDelay, useInView, usePrefersReducedMotion } from "@/lib/motion"
+
 const PRINCIPLES = [
   {
     icon: Gauge,
@@ -28,6 +30,10 @@ const PRINCIPLES = [
 ]
 
 export function Principles() {
+  const reducedMotion = usePrefersReducedMotion()
+  const [ref, inView] = useInView<HTMLUListElement>()
+  const show = inView || reducedMotion
+
   return (
     <section id="principles" className="scroll-mt-8 px-6 pt-[110px] sm:px-8" aria-labelledby="principles-heading">
       <div className="mx-auto max-w-[1080px]">
@@ -39,9 +45,14 @@ export function Principles() {
             Built to be checked, not believed
           </h2>
         </div>
-        <ul className="mt-10 grid grid-cols-1 gap-[18px] sm:grid-cols-2">
-          {PRINCIPLES.map(({ icon: Icon, accent, title, body }) => (
-            <li key={title} className="rounded-[20px] border bg-card p-7">
+        <ul ref={ref} className="mt-10 grid grid-cols-1 gap-[18px] sm:grid-cols-2">
+          {PRINCIPLES.map(({ icon: Icon, accent, title, body }, index) => (
+            <li
+              key={title}
+              data-shown={show}
+              style={staggerDelay(index * 110)}
+              className="reveal lift rounded-[20px] border bg-card p-7"
+            >
               <div className={`flex size-10 items-center justify-center rounded-xl ${accent}`}>
                 <Icon className="size-5" aria-hidden />
               </div>

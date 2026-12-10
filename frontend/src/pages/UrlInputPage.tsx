@@ -8,6 +8,7 @@ import { Principles } from "@/components/landing/Principles"
 import { SampleReportPreview } from "@/components/landing/SampleReportPreview"
 import { REPO_URL } from "@/components/landing/links"
 import { warmUpApi } from "@/lib/api"
+import { staggerDelay } from "@/lib/motion"
 
 const FACTS = ["Free, no signup", "Real browser rendering", "WCAG 2.2 AA via axe-core", "Open source"]
 
@@ -57,25 +58,28 @@ export function UrlInputPage() {
       <main>
         <section ref={heroSectionRef} className="px-6 pt-16 sm:px-8" aria-labelledby="hero-heading">
           <div className="mx-auto flex max-w-[820px] flex-col items-center text-center">
-            <div className="flex items-center gap-1.5 rounded-full border bg-card px-4 py-1.5 text-xs font-medium text-muted-foreground">
+            <div className="hero-rise flex items-center gap-1.5 rounded-full border bg-card px-4 py-1.5 text-xs font-medium text-muted-foreground">
               Accessibility · SEO · Performance · Copy · Visual
             </div>
 
             <h1
               id="hero-heading"
-              className="mt-5 text-pretty font-display text-[2.5rem] leading-[1.08] font-bold tracking-tight sm:text-[3.6rem]"
+              style={staggerDelay(70)}
+              className="hero-slide mt-5 text-pretty font-display text-[2.5rem] leading-[1.08] font-bold tracking-tight sm:text-[3.6rem]"
             >
               A website audit that shows its working.
             </h1>
 
-            <p className="mx-auto mt-4 max-w-[58ch] text-base text-foreground/70 sm:text-lg">
+            <p style={staggerDelay(150)} className="hero-rise mx-auto mt-4 max-w-[58ch] text-base text-foreground/70 sm:text-lg">
               One report and a ranked action plan. Every score traces back to a measurement, and anything it
               couldn't observe is marked as not measured instead of guessed.
             </p>
 
-            <AuditUrlForm ref={heroInputRef} />
+            <div style={staggerDelay(230)} className="hero-rise flex w-full flex-col items-center">
+              <AuditUrlForm ref={heroInputRef} />
+            </div>
 
-            <ul className="mt-[18px] flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <ul style={staggerDelay(310)} className="hero-rise mt-[18px] flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
               {FACTS.map((label) => (
                 <li key={label} className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
                   <Check className="size-3.5 text-link" strokeWidth={2.75} aria-hidden />
@@ -98,10 +102,10 @@ export function UrlInputPage() {
           <button
             type="button"
             onClick={focusHero}
-            className="relative mt-7 inline-flex items-center gap-2.5 rounded-full bg-primary px-[30px] py-4 text-[15px] font-semibold text-primary-foreground transition hover:brightness-105"
+            className="group relative mt-7 inline-flex items-center gap-2.5 rounded-full bg-primary px-[30px] py-4 text-[15px] font-semibold text-primary-foreground transition hover:brightness-105 active:scale-[0.98]"
           >
             Audit a page
-            <ArrowRight className="size-4" aria-hidden />
+            <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden />
           </button>
         </section>
       </main>

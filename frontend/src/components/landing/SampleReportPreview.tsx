@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react"
 import { ArrowUpRight, Gauge, Sparkles } from "lucide-react"
 
-import { usePrefersReducedMotion } from "@/lib/motion"
+import { staggerDelay, useCountUp, useInView, usePrefersReducedMotion } from "@/lib/motion"
 import { getScoreBand, provenanceChipClass, scoreBandIndicatorClass, scoreBandLabel } from "@/lib/score"
 import { SAMPLE_REPORT_URL } from "./links"
 
@@ -34,28 +33,31 @@ const SAMPLE = {
   undecided: { value: "126", detail: "elements axe-core couldn't decide, listed for manual review and left out of the score" },
 }
 
-/** Fires once the wrapped element scrolls into view, then stops observing. */
-function useInView<T extends HTMLElement>(threshold = 0.25) {
-  const ref = useRef<T | null>(null)
-  const [inView, setInView] = useState(false)
+// How long the bars and numbers take to fill. The band label ("Good") waits
+// until they have: "52 /100 · Good" mid-count would contradict the scale.
+const FILL_MS = 1100
+const ROW_STAGGER_MS = 90
 
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          setInView(true)
-          observer.disconnect()
-        }
-      },
-      { threshold }
-    )
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [threshold])
-
-  return [ref, inView] as const
+/** A number that counts up with its bar. The real value is what assistive
+ *  technology reads; the moving one is hidden from it. */
+function CountUp({
+  value,
+  active,
+  delayMs = 0,
+  className,
+}: {
+  value: number
+  active: boolean
+  delayMs?: number
+  className?: string
+}) {
+  const shown = useCountUp(value, active, FILL_MS, delayMs)
+  return (
+    <span className={className}>
+      <span aria-hidden>{shown}</span>
+      <span className="sr-only">{value}</span>
+    </span>
+  )
 }
 
 export function SampleReportPreview() {
@@ -82,10 +84,17 @@ export function SampleReportPreview() {
               <div>
                 <div className="text-[11px] font-semibold tracking-[0.15em] text-ink-muted uppercase">Overall</div>
                 <div className="mt-2 flex items-baseline gap-1.5">
-                  <span className="font-display text-6xl leading-[0.85] font-bold tracking-tight text-ink-foreground">
-                    {SAMPLE.overall}
+                  <CountUp
+                    value={SAMPLE.overall}
+                    active={show}
+                    className="font-display text-6xl leading-[0.85] font-bold tracking-tight text-ink-foreground tabular-nums"
+                  />
+                  <span className="text-[15px] text-ink-muted">
+                    /100
+                    <span data-shown={show} style={staggerDelay(FILL_MS)} className="reveal inline-block">
+                      &nbsp;· {scoreBandLabel[getScoreBand(SAMPLE.overall)]}
+                    </span>
                   </span>
-                  <span className="text-[15px] text-ink-muted">/100 · {scoreBandLabel[getScoreBand(SAMPLE.overall)]}</span>
                 </div>
               </div>
               <span className="rounded-full bg-white/[0.08] px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap text-ink-foreground/80">
@@ -106,13 +115,20 @@ export function SampleReportPreview() {
                     <span className="w-[96px] shrink-0 text-sm text-ink-foreground">{label}</span>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10" aria-hidden>
                       <div
-                        className={`h-full rounded-full transition-[width] duration-[1100ms] ease-out ${scoreBandIndicatorClass[band]}`}
-                        style={{ width: show ? `${score}%` : "0%" }}
+                        className={`h-full rounded-full transition-[width] ease-out ${scoreBandIndicatorClass[band]}`}
+                        style={{
+                          width: show ? `${score}%` : "0%",
+                          transitionDuration: `${FILL_MS}ms`,
+                          transitionDelay: `${index * ROW_STAGGER_MS}ms`,
+                        }}
                       />
                     </div>
-                    <span className="font-display w-[34px] shrink-0 text-right text-base font-bold text-ink-foreground">
-                      {score}
-                    </span>
+                    <CountUp
+                      value={score}
+                      active={show}
+                      delayMs={index * ROW_STAGGER_MS}
+                      className="font-display w-[34px] shrink-0 text-right text-base font-bold text-ink-foreground tabular-nums"
+                    />
                   </li>
                 )
               })}
@@ -123,8 +139,13 @@ export function SampleReportPreview() {
             <div className="rounded-[18px] border border-white/[0.07] bg-white/[0.035] p-5 sm:p-6">
               <div className="text-[11px] font-semibold tracking-[0.15em] text-ink-muted uppercase">From the action plan</div>
               <ul className="mt-4 flex flex-col gap-4">
-                {SAMPLE.actions.map((action) => (
-                  <li key={action.title} className="flex gap-3.5">
+                {SAMPLE.actions.map((action, index) => (
+                  <li
+                    key={action.title}
+                    data-shown={show}
+                    style={staggerDelay(250 + index * 140)}
+                    className="reveal flex gap-3.5"
+                  >
                     <span className="font-display flex size-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-ink-foreground">
                       <span className="sr-only">Rank </span>
                       {action.rank}
@@ -150,8 +171,13 @@ export function SampleReportPreview() {
               </ul>
             </div>
             <div className="grid grid-cols-1 gap-[18px] min-[420px]:grid-cols-2">
-              {[SAMPLE.saving, SAMPLE.undecided].map((tile) => (
-                <div key={tile.value} className="rounded-[18px] border border-white/[0.07] bg-white/[0.035] p-5">
+              {[SAMPLE.saving, SAMPLE.undecided].map((tile, index) => (
+                <div
+                  key={tile.value}
+                  data-shown={show}
+                  style={staggerDelay(700 + index * 140)}
+                  className="reveal rounded-[18px] border border-white/[0.07] bg-white/[0.035] p-5"
+                >
                   <div className="font-display text-2xl font-bold text-ink-foreground">{tile.value}</div>
                   <div className="mt-1 text-[12px] text-ink-muted">{tile.detail}</div>
                 </div>
