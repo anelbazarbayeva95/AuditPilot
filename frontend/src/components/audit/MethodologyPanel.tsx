@@ -65,8 +65,11 @@ export function MethodologyPanel({ report, id }: { report: StructuredAuditReport
                 .filter(([, value]) => value)
                 .map(([label, value]) => (
                   <div key={label} className="flex justify-between gap-4 border-b py-1.5 text-[13px]">
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="max-w-[60%] truncate text-right font-medium" title={value ?? ""}>
+                    <dt className="shrink-0 text-muted-foreground">{label}</dt>
+                    {/* Wrapped, not truncated: these are what someone needs to
+                        reproduce the run, and "simulate, 10240 kbps down, 1x…"
+                        hid the part that mattered. */}
+                    <dd className="min-w-0 text-right font-medium break-words">
                       {value}
                     </dd>
                   </div>

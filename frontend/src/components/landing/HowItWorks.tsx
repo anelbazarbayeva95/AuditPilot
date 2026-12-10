@@ -9,9 +9,9 @@ const STEPS = [
   },
   {
     icon: FileSearch,
-    tool: "Rule checks + Lighthouse",
+    tool: "axe-core + Lighthouse",
     title: "Measure",
-    description: "Deterministic checks for accessibility and on-page SEO, and a Lighthouse lab run for Core Web Vitals.",
+    description: "axe-core's WCAG 2.2 A and AA rules for accessibility, on-page SEO checks, and a Lighthouse lab run for Core Web Vitals.",
   },
   {
     icon: Sparkles,

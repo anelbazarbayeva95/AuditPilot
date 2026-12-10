@@ -9,7 +9,7 @@ import { SampleReportPreview } from "@/components/landing/SampleReportPreview"
 import { REPO_URL } from "@/components/landing/links"
 import { warmUpApi } from "@/lib/api"
 
-const FACTS = ["Free, no signup", "Real browser rendering", "WCAG 2.2 AA checks", "Open source"]
+const FACTS = ["Free, no signup", "Real browser rendering", "WCAG 2.2 AA via axe-core", "Open source"]
 
 export function UrlInputPage() {
   const heroInputRef = useRef<HTMLInputElement>(null)

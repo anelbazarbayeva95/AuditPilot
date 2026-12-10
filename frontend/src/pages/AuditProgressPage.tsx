@@ -15,8 +15,8 @@ const MAX_WAIT_MS = 8 * 60 * 1000
 
 const STEP_LABELS: Record<ReportJobStep, string> = {
   scrape: "Scraping the page",
-  accessibility: "Accessibility checks",
-  seo: "SEO checks",
+  accessibility: "Accessibility (axe-core)",
+  seo: "SEO (on-page checks)",
   copy: "Copy review (Gemini)",
   performance: "Performance (Lighthouse)",
   visual: "Visual review (screenshots + Gemini)",
@@ -129,16 +129,14 @@ export function AuditProgressPage() {
 
   // Real completion accounting — derived from actual per-step status, not
   // simulated. A step counts once its agent has actually finished (or failed).
-  // "scrape" isn't one of the 5 agents (Accessibility/SEO/Copy/Performance/
-  // Visual) — it's the prep step that feeds them — so it's excluded from the
-  // "Agent X of Y" count even though it still counts toward the overall %.
-  const AGENT_STEPS: ReportJobStep[] = STEP_ORDER.filter((step) => step !== "scrape")
+  // The label counts finished steps out of the six listed: the agents run in
+  // parallel, so "Agent 3 of 5" named one of several running at once and
+  // didn't match the six rows below it.
   const completedCount = STEP_ORDER.filter((step) => {
     const s = job?.progress[step] ?? "pending"
     return s === "completed" || s === "failed"
   }).length
   const runningStep = STEP_ORDER.find((step) => (job?.progress[step] ?? "pending") === "running")
-  const runningAgentIndex = runningStep ? AGENT_STEPS.indexOf(runningStep) : -1
   const pct = job ? Math.round((completedCount / STEP_ORDER.length) * 100) : 0
   // One instance runs one audit at a time (MAX_CONCURRENT_AUDITS); a second
   // waits as "pending". Saying so beats a "Starting…" that never moves.
@@ -149,8 +147,8 @@ export function AuditProgressPage() {
       ? "Finishing up"
       : runningStep === "scrape"
         ? "Preparing page"
-        : runningAgentIndex >= 0
-          ? `Agent ${runningAgentIndex + 1} of ${AGENT_STEPS.length}`
+        : runningStep
+          ? `${completedCount} of ${STEP_ORDER.length} steps finished`
           : "Starting…"
 
   return (
@@ -160,12 +158,7 @@ export function AuditProgressPage() {
           <div className="flex size-[34px] shrink-0 items-center justify-center rounded-[9px] bg-primary">
             <Zap className="size-[17px] text-primary-foreground" />
           </div>
-          <div>
-            <div className="font-display text-[17px] leading-none font-bold tracking-tight">AuditPilot</div>
-            <div className="mt-[3px] text-[10px] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
-              AI Website Intelligence
-            </div>
-          </div>
+          <div className="font-display text-[17px] leading-none font-bold tracking-tight">AuditPilot</div>
         </div>
         <button
           type="button"
@@ -270,8 +263,8 @@ export function AuditProgressPage() {
           </div>
 
           <p className="mt-4 text-center text-[13px] text-muted-foreground">
-            This can take up to a minute depending on the site — each step above updates as its agent actually
-            finishes.
+            An audit usually takes about a minute, longer for heavy pages. Each step updates when its agent
+            actually finishes.
           </p>
         </div>
       </div>

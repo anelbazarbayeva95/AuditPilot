@@ -6,25 +6,32 @@ import { getScoreBand, provenanceChipClass, scoreBandIndicatorClass, scoreBandLa
 import { SAMPLE_REPORT_URL } from "./links"
 
 // Every number below is copied from a real audit of python.org on the live
-// deployment (8 Dec 2026), the same run as the sample PDF linked under the
-// card. Nothing here is illustrative: a landing page that invents metrics
-// would contradict the product it's selling.
+// deployment (10 Dec 2026), the same run as the sample PDF linked under the
+// card (docs/sample-report-python-org.pdf). Nothing here is illustrative: a
+// landing page that invents metrics would contradict the product it's
+// selling. Replace the sample PDF and update this together, or the link
+// under the card opens a report with different numbers.
 const SAMPLE = {
   site: "python.org",
-  date: "8 Dec 2026",
-  overall: 85,
+  date: "10 Dec 2026",
+  overall: 72,
   categories: [
-    { label: "Accessibility", score: 100 },
+    { label: "Accessibility", score: 40 },
     { label: "SEO", score: 95 },
-    { label: "Performance", score: 78 },
-    { label: "Copy", score: 65 },
-    { label: "Visual", score: 75 },
+    { label: "Performance", score: 79 },
+    { label: "Copy", score: 82 },
+    { label: "Visual", score: 72 },
   ],
+  // Ranks are the items' real positions in the report's ten-item plan: the
+  // model's suggestion sits at 9, below every measured fix.
   actions: [
-    { title: "Stop the layout shifting while it loads", detail: "CLS 0.29, good is ≤ 0.1", kind: "measured" as const },
-    { title: "Defer render-blocking stylesheets", detail: "Saves ~334 ms", kind: "measured" as const },
-    { title: "Make call-to-action text specific", detail: "A button labelled only “GO”", kind: "judgment" as const },
+    { rank: 1, title: "Make ARIA roles match the page structure", detail: "Closes 61 axe-core findings", kind: "measured" as const },
+    { rank: 2, title: "Fix the list markup", detail: "Closes 33 findings", kind: "measured" as const },
+    { rank: 9, title: "Make call-to-action text specific", detail: "A search button labelled only “GO”", kind: "judgment" as const },
   ],
+  // The two tiles under the actions: one measured saving, one refusal to judge.
+  saving: { value: "0.5 s", detail: "of load time Lighthouse measured as recoverable (approximate)" },
+  undecided: { value: "126", detail: "elements axe-core couldn't decide, listed for manual review and left out of the score" },
 }
 
 /** Fires once the wrapped element scrolls into view, then stops observing. */
@@ -67,11 +74,11 @@ export function SampleReportPreview() {
         </h2>
 
         <div
-          className="mt-9 grid gap-[18px] rounded-[26px] p-6 text-left shadow-[0_50px_100px_-50px_rgba(20,22,28,0.55)] sm:p-8 lg:grid-cols-[0.9fr_1.1fr]"
+          className="mt-9 grid grid-cols-[minmax(0,1fr)] gap-[18px] rounded-[26px] p-4 text-left shadow-[0_50px_100px_-50px_rgba(20,22,28,0.55)] sm:p-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]"
           style={{ background: "linear-gradient(165deg, #1C1F25 0%, #15171C 60%, #121317 100%)" }}
         >
-          <div className="rounded-[18px] border border-white/[0.07] bg-white/[0.035] p-6">
-            <div className="flex items-start justify-between gap-4">
+          <div className="rounded-[18px] border border-white/[0.07] bg-white/[0.035] p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
               <div>
                 <div className="text-[11px] font-semibold tracking-[0.15em] text-ink-muted uppercase">Overall</div>
                 <div className="mt-2 flex items-baseline gap-1.5">
@@ -113,13 +120,14 @@ export function SampleReportPreview() {
           </div>
 
           <div className="flex flex-col gap-[18px]">
-            <div className="rounded-[18px] border border-white/[0.07] bg-white/[0.035] p-6">
-              <div className="text-[11px] font-semibold tracking-[0.15em] text-ink-muted uppercase">Top actions</div>
-              <ol className="mt-4 flex flex-col gap-4">
-                {SAMPLE.actions.map((action, index) => (
+            <div className="rounded-[18px] border border-white/[0.07] bg-white/[0.035] p-5 sm:p-6">
+              <div className="text-[11px] font-semibold tracking-[0.15em] text-ink-muted uppercase">From the action plan</div>
+              <ul className="mt-4 flex flex-col gap-4">
+                {SAMPLE.actions.map((action) => (
                   <li key={action.title} className="flex gap-3.5">
                     <span className="font-display flex size-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-ink-foreground">
-                      {index + 1}
+                      <span className="sr-only">Rank </span>
+                      {action.rank}
                     </span>
                     <div className="min-w-0">
                       <div className="text-[15px] font-semibold text-ink-foreground">{action.title}</div>
@@ -139,17 +147,15 @@ export function SampleReportPreview() {
                     </div>
                   </li>
                 ))}
-              </ol>
+              </ul>
             </div>
-            <div className="grid grid-cols-2 gap-[18px]">
-              <div className="rounded-[18px] border border-white/[0.07] bg-white/[0.035] p-5">
-                <div className="font-display text-2xl font-bold text-ink-foreground">0.6 s</div>
-                <div className="mt-1 text-[12px] text-ink-muted">of load time Lighthouse measured as recoverable (approximate)</div>
-              </div>
-              <div className="rounded-[18px] border border-white/[0.07] bg-white/[0.035] p-5">
-                <div className="font-display text-2xl font-bold text-ink-foreground">4 hidden</div>
-                <div className="mt-1 text-[12px] text-ink-muted">slideshow headings skipped, and the report says so</div>
-              </div>
+            <div className="grid grid-cols-1 gap-[18px] min-[420px]:grid-cols-2">
+              {[SAMPLE.saving, SAMPLE.undecided].map((tile) => (
+                <div key={tile.value} className="rounded-[18px] border border-white/[0.07] bg-white/[0.035] p-5">
+                  <div className="font-display text-2xl font-bold text-ink-foreground">{tile.value}</div>
+                  <div className="mt-1 text-[12px] text-ink-muted">{tile.detail}</div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

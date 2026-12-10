@@ -199,7 +199,7 @@ export function ExecutiveSummary({
               >
                 {highSeverityCount}
               </div>
-              <div className="mt-1 text-[11px] text-ink-muted">High severity</div>
+              <div className="mt-1 text-[11px] text-ink-muted">Critical or high</div>
             </div>
           </div>
         </div>

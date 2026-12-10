@@ -105,6 +105,22 @@ const AXE_RULE_TEXT: Record<string, AxeRuleText> = {
     why: "A list item outside a list isn't announced as part of one.",
     fix: "Wrap the <li> elements in a <ul> or <ol>.",
   },
+  "aria-required-parent": {
+    why: "A role like treeitem or menuitem is only meaningful inside its container role; on its own, a screen reader can't say where the item belongs or how many there are.",
+    fix: "Place it inside the role it requires, or remove the role and let the native element speak for itself.",
+  },
+  "aria-required-children": {
+    why: "A container role like tree or menu promises a set of items; when its children aren't those items, screen readers announce an empty or broken widget.",
+    fix: "Give it the child roles it requires, or remove the role. Plain navigation lists rarely need tree or menubar.",
+  },
+  "definition-list": {
+    why: "A definition list with unexpected children loses the term-and-definition pairing screen readers announce.",
+    fix: "Put only <dt> and <dd> groups (or script/template) directly inside <dl>.",
+  },
+  dlitem: {
+    why: "A term or definition outside a <dl> isn't announced as part of one.",
+    fix: "Wrap the <dt> and <dd> elements in a <dl>.",
+  },
 }
 
 export function axeWhyItMatters(ruleId: string | null | undefined): string | null {

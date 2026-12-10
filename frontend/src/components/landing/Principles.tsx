@@ -11,13 +11,13 @@ const PRINCIPLES = [
     icon: EyeOff,
     accent: "bg-withheld-bg text-withheld",
     title: "It declines to guess",
-    body: "If the screenshot comes back blank, the visual score is withheld and the report says why. Elements hidden from screen readers aren't flagged as accessibility failures.",
+    body: "If the screenshot comes back blank, the visual score is withheld and the report says why. Elements axe-core can't decide, like text over a gradient, are listed for a person to check and never scored.",
   },
   {
     icon: Calculator,
     accent: "bg-secondary text-foreground",
     title: "Every score shows its arithmetic",
-    body: "“100 − 3 buttons with no name × 10 = 70.” Category weights, deductions and caps are printed in the report, not hidden in code.",
+    body: "python.org's accessibility score: 100 − 15 − 15 − 10 − 10 − 10 = 40, one deduction per failing rule, each printed with its element count. Weights and caps are in the report too, not hidden in code.",
   },
   {
     icon: Sparkles,

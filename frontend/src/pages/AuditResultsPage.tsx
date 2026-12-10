@@ -185,7 +185,7 @@ export function AuditResultsPage() {
       style={{ background: "linear-gradient(180deg, #FAFAF9 0%, #F6F6F5 340px, #FFFFFF 720px)" }}
     >
       <header className="border-b px-5 py-4 print:hidden sm:px-8">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => navigate("/")}
@@ -196,32 +196,41 @@ export function AuditResultsPage() {
               <Zap className="size-4 text-primary-foreground" />
             </div>
             <span className="font-display text-[17px] font-bold">AuditPilot</span>
-            <span className="ml-1 flex items-center gap-1.5 border-l pl-3.5 text-xs text-muted-foreground">
+            {/* The audited site is already in the page heading; on a phone the
+                header needs the room for its two buttons. */}
+            <span className="ml-1 hidden items-center gap-1.5 border-l pl-3.5 text-xs text-muted-foreground sm:flex">
               <ScanSearch className="size-2.5 opacity-60" />
               {hostnameOf(url)}
             </span>
           </button>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={handleDownloadPdf}
               disabled={isDownloading}
-              className="flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold text-foreground/80 transition hover:bg-secondary disabled:opacity-60"
+              className="flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-foreground/80 transition hover:bg-secondary disabled:opacity-60 sm:px-4"
             >
               {isDownloading ? (
                 <Loader2 className="size-3.5 animate-spin" />
               ) : (
                 <Download className="size-3.5" />
               )}
-              {isDownloading ? "Preparing…" : "Download PDF"}
+              {isDownloading ? (
+                "Preparing…"
+              ) : (
+                <>
+                  <span className="sm:hidden">PDF</span>
+                  <span className="hidden sm:inline">Download PDF</span>
+                </>
+              )}
             </button>
             <button
               type="button"
               onClick={() => navigate("/")}
-              className="flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:brightness-105"
+              className="flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-primary-foreground transition hover:brightness-105 sm:px-4"
             >
               <ArrowLeft className="size-3.5" />
-              New Audit
+              New audit
             </button>
           </div>
         </div>
