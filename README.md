@@ -175,7 +175,7 @@ cd backend
 pytest -q
 ```
 
-The suite has 334 tests. Gemini, Lighthouse and HTTP are faked, so it needs no network or API key. Twelve need Chromium: five print real PDFs and seven run axe-core in a real page. They skip locally without it; CI installs Chromium and requires them to run. CI also runs the frontend lint and build and a `docker compose build` on every push.
+The suite has 336 tests. Gemini, Lighthouse and HTTP are faked, so it needs no network or API key. Twelve need Chromium: five print real PDFs and seven run axe-core in a real page. They skip locally without it; CI installs Chromium and requires them to run. CI also runs the frontend lint and build and a `docker compose build` on every push.
 
 ## API
 

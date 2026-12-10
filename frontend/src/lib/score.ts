@@ -10,8 +10,11 @@ export type ScoreBand = "excellent" | "good" | "needs-work" | "poor" | "unknown"
  * the reader has to interpret unaided — "61/100" says nothing until the scale
  * says whether that's a crisis or a decent week — so the two must not drift.
  */
-export function getScoreBand(score: number | null): ScoreBand {
-  if (score === null) return "unknown"
+export function getScoreBand(raw: number | null): ScoreBand {
+  if (raw === null) return "unknown"
+  // Band the score as displayed: 69.6 shows as "70", which the printed scale
+  // calls Good, so it must not be labelled "Needs attention".
+  const score = Math.round(raw)
   if (score >= 90) return "excellent"
   if (score >= 70) return "good"
   if (score >= 40) return "needs-work"

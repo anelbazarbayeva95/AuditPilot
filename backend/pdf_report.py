@@ -264,6 +264,7 @@ def _band_tone(score: Optional[float]) -> str:
     """CSS modifier for a score band — mirrors getScoreBand() in the dashboard."""
     if score is None:
         return "unknown"
+    score = round_half_up(score)  # banded as printed, like score_band()
     if score >= 90:
         return "excellent"
     if score >= 70:

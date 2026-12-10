@@ -127,8 +127,11 @@ def score_band(score: float | None) -> str | None:
     """
     if score is None:
         return None
+    # Band the score as printed: python.org's 69.6 printed as "70" beside
+    # "Needs attention", under a scale saying 70-89 is Good.
+    shown = round_half_up(score)
     for floor, label in SCORE_BANDS:
-        if score >= floor:
+        if shown >= floor:
             return label
     return None
 

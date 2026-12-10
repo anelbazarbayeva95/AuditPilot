@@ -73,3 +73,24 @@ class TestNormalizePageText:
 
     def test_none_passes_through(self):
         assert normalize_page_text(None) is None
+
+
+class TestScoreBand:
+    """A score is banded at the value the report prints, not the raw one."""
+
+    def test_band_follows_the_printed_score(self):
+        from labels import score_band
+
+        # python.org: 69.6 printed as 70 under "Needs attention", beside a
+        # scale saying 70-89 is Good.
+        assert score_band(69.6) == "Good"
+        assert score_band(69.4) == "Needs attention"
+        assert score_band(89.5) == "Excellent"
+        assert score_band(39.5) == "Needs attention"
+        assert score_band(None) is None
+
+    def test_pdf_tone_matches_the_label(self):
+        from pdf_report import _score_view
+
+        view = _score_view(69.6)
+        assert (view["value"], view["band"], view["tone"]) == (70, "Good", "good")
