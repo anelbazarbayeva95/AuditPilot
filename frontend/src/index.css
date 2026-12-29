@@ -290,6 +290,21 @@
   opacity: 1;
   translate: none;
 }
+/* The Blender illustration drifts a few pixels, so the floating cards read as
+   floating. Reduced motion stops it (below). */
+@keyframes ap-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -8px;
+  }
+}
+.float-slow {
+  animation: ap-float 7s ease-in-out infinite;
+}
+
 @media (hover: hover) {
   .lift:hover {
     transform: translateY(-3px);
@@ -312,7 +327,8 @@
   /* The global rule shortens durations but not delays, so a staggered
      entrance would still hold an element back. Show the end state outright. */
   .hero-rise,
-  .hero-slide {
+  .hero-slide,
+  .float-slow {
     animation: none;
   }
   .reveal {
