@@ -19,6 +19,7 @@ Give AuditPilot one URL. It renders the page once, runs five analysis agents in 
 - **Accessibility engine:** axe-core 4.14.1 (vendored, MPL-2.0), WCAG 2.0, 2.1 and 2.2 Level A and AA rules, run inside the scraped page
 - **Measurement:** Lighthouse, run through `npx lighthouse`
 - **Model judgments:** Gemini 2.5 Flash through the `google-genai` SDK (text for Copy, vision for Visual)
+- **Report assistant:** Gemini, answering only from a signed digest of the report, with citations
 - **PDF export:** HTML and CSS (Jinja), printed by headless Chromium, with metadata set through pypdf
 
 ## Architecture
@@ -47,6 +48,7 @@ flowchart TD
     RB --> REPORT["StructuredAuditReport + RunContext"]
     REPORT --> UI
     REPORT -- "POST /report/pdf/full<br/>(signed report)" --> PDF["pdf_report.py<br/>HTML template printed by Chromium"]
+    REPORT -- "POST /report/chat<br/>(signed report, then signed digest)" --> CHAT["report_chat.py<br/>Gemini, answers from the report only"]
 ```
 
 The five agents run concurrently in one `asyncio.gather` after the scrape. Each runs inside `run_agent_safely()`, so a crash in one agent can't stop the others. Only a failed scrape fails the whole job, because without a page none of the agents has anything to analyze.
@@ -118,6 +120,12 @@ The report started as a ReportLab document, which can't produce a tagged PDF: an
 
 The page is printed with JavaScript disabled, the browser offline, every non-`data:` request aborted and a strict CSP, and the template autoescapes. Findings quote real markup from the audited page, and none of it can execute or fetch anything while the PDF is made. Each finding that points at a visible element shows where it is on the captured page, cropped from the screenshot.
 
+### The report assistant answers from the report, not the web
+
+The Results page has an "Ask about this report" panel ("why is accessibility 40?", "what do I fix first?"). Gemini answers from a compact digest of the signed report (`report_chat.py`), every action, finding group, category and the methodology carrying a ref, and names the refs it relied on; the dashboard turns those into links to the cited items, and refs the digest doesn't define are dropped. The prompt forbids new findings, new scores and estimates the report doesn't print, and asks for "the audit didn't measure that" instead of a guess, which the panel labels "Not in this report". Every answer is labelled AI judgment, because that is what it is.
+
+Only a report this server signed can start a conversation. The reply carries an HMAC-signed digest, so follow-up questions send about 20 KB instead of re-uploading screenshots, and an edited digest is refused like an edited report. Text quoted from the audited page sits inside one block the model is told is data, with `<` escaped so a page can't close it. Questions are rate-limited per client.
+
 The reasoning behind all of the above, including two external reviews of the report and which of their suggestions were deliberately *not* implemented, is in [docs/report-quality-action-plan.md](docs/report-quality-action-plan.md). Visual semantics are in [docs/design-system.md](docs/design-system.md).
 
 ## Evaluation
@@ -175,7 +183,7 @@ cd backend
 pytest -q
 ```
 
-The suite has 336 tests. Gemini, Lighthouse and HTTP are faked, so it needs no network or API key. Twelve need Chromium: five print real PDFs and seven run axe-core in a real page. They skip locally without it; CI installs Chromium and requires them to run. CI also runs the frontend lint and build and a `docker compose build` on every push.
+The suite has 365 tests. Gemini, Lighthouse and HTTP are faked, so it needs no network or API key. Twelve need Chromium: five print real PDFs and seven run axe-core in a real page. They skip locally without it; CI installs Chromium and requires them to run. CI also runs the frontend lint and build and a `docker compose build` on every push.
 
 ## API
 
@@ -185,6 +193,7 @@ The suite has 336 tests. Gemini, Lighthouse and HTTP are faked, so it needs no n
 | `POST /report/jobs` | Start an audit (`{"url": "..."}`). Returns `{job_id, status}` immediately with status 202. **Used by the UI.** |
 | `GET /report/jobs/{job_id}` | Poll for `{status, progress, result, error}` until `status` is `completed` or `failed` |
 | `POST /report/pdf/full` | Render a finished report (the `result` above) as a PDF. The report must carry this server's signature. |
+| `POST /report/chat` | Ask a question about a finished report. The first question sends the signed report; the answer returns a signed digest that follow-ups send instead. Returns `{answer, citations, answerable, context, context_signature}`. |
 
 ## Environment variables
 
@@ -197,6 +206,7 @@ The suite has 336 tests. Gemini, Lighthouse and HTTP are faked, so it needs no n
 | `MAX_PENDING_AUDITS` | backend | Queue length before new audits are refused. Default 10. |
 | `MAX_CONCURRENT_PDFS` | backend | PDFs rendered at once. Default 2; 1 on Cloud Run. |
 | `AUDITS_PER_IP_PER_HOUR` | backend | Per-client limit on starting audits. Default 10. |
+| `CHAT_MESSAGES_PER_IP_PER_HOUR` | backend | Per-client limit on report assistant questions. Default 40. |
 | `MAX_REQUEST_BYTES` | backend | Request body cap. Default 30 MB. |
 | `LOG_LEVEL` | backend | Default `INFO` |
 | `VITE_API_BASE_URL` | frontend | Backend URL. Inlined at build time, so changing it requires a rebuild. |
@@ -209,7 +219,8 @@ backend/
 ├── jobs.py                 # JobManager: the audit pipeline the UI uses
 ├── orchestrator.py         # run_agent_safely()
 ├── report.py               # combine_report(): weighted score, exclusions
-├── report_signing.py       # HMAC signatures on finished reports
+├── report_signing.py       # HMAC signatures on finished reports and chat digests
+├── report_chat.py          # report assistant: signed digest, grounded Gemini answers
 ├── actions.py              # findings -> consolidated action plan
 ├── scraper.py              # Playwright render -> ScrapedPageData
 ├── axe_runner.py           # runs the vendored axe-core in the scraped page

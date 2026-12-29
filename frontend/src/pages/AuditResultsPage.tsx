@@ -8,6 +8,7 @@ import { GroupedFindingsSection } from "@/components/audit/GroupedFindingsSectio
 import { MethodologyPanel } from "@/components/audit/MethodologyPanel"
 import { PerformanceSection } from "@/components/audit/PerformanceSection"
 import { PrioritizedRecommendations } from "@/components/audit/PrioritizedRecommendations"
+import { ReportChat } from "@/components/audit/ReportChat"
 import { ResultsSidebar, type SectionId } from "@/components/audit/ResultsSidebar"
 import { ResultsSubNav, type SubNavItem } from "@/components/audit/ResultsSubNav"
 import { VisualReviewCard } from "@/components/audit/VisualReviewCard"
@@ -16,7 +17,7 @@ import { pageCaptureOf } from "@/lib/capture"
 import { findingGroupAnchorId, groupFindingsByTitle, groupTotal } from "@/lib/issueText"
 import { isCopyRawData, isVisualRawData } from "@/lib/rawData"
 import { actionsOf } from "@/lib/summary"
-import type { StructuredAuditReport } from "@/types/audit"
+import type { ChatCitation, StructuredAuditReport } from "@/types/audit"
 
 interface LocationState {
   report: StructuredAuditReport
@@ -108,6 +109,28 @@ export function AuditResultsPage() {
     // screen-reader user was on has just been replaced: take focus to the new
     // section rather than leaving it on the sidebar with no announcement.
     requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }))
+  }
+
+  /** Open what a chat answer cited: its section, then the item itself where it has an anchor. */
+  function showCitation(citation: ChatCitation) {
+    let section: SectionId = "summary"
+    let anchor: string | null = null
+    if (citation.kind === "action") {
+      section = "actions"
+      anchor = `action-${citation.ref.slice(1)}`
+    } else if (citation.kind === "methodology") {
+      section = "methodology"
+    } else if (citation.category) {
+      section = citation.category as SectionId
+      if (citation.kind === "finding" && (section === "accessibility" || section === "seo")) {
+        anchor = findingGroupAnchorId(section, citation.label)
+      }
+    }
+    selectSection(section)
+    if (!anchor) return
+    const id = anchor
+    // The section mounts on the next render; wait for it before scrolling.
+    window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80)
   }
 
   const subItems: SubNavItem[] = (() => {
@@ -293,6 +316,8 @@ export function AuditResultsPage() {
 
         <ResultsSubNav title={SUB_NAV_TITLE[active]} items={subItems} />
       </div>
+
+      <ReportChat report={report} onCite={showCitation} />
     </div>
   )
 }

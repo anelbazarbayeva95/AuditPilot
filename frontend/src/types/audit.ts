@@ -318,3 +318,35 @@ export interface ReportJob {
   result: StructuredAuditReport | null
   error: string | null
 }
+
+/** One turn of a report chat (POST /report/chat). The browser keeps the conversation. */
+export interface ChatMessage {
+  role: "user" | "assistant"
+  content: string
+}
+
+/** A report item an answer relied on, resolved by the server so the dashboard can link to it. */
+export interface ChatCitation {
+  /** "A3" (action), "F2" (finding), a category name, or "methodology". */
+  ref: string
+  kind: "action" | "finding" | "category" | "methodology"
+  label: string
+  category?: string | null
+}
+
+/** POST /report/chat request: the signed report for the first question, its signed digest after. */
+export interface ReportChatRequest {
+  report?: StructuredAuditReport
+  context?: string
+  context_signature?: string
+  messages: ChatMessage[]
+}
+
+export interface ReportChatResponse {
+  answer: string
+  citations: ChatCitation[]
+  /** False when the report doesn't contain what was asked. */
+  answerable: boolean
+  context: string
+  context_signature: string
+}

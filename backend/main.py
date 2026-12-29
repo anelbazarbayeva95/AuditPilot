@@ -10,6 +10,7 @@ JobManager (jobs.py) and pdf_report.py.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import shutil
@@ -79,13 +80,16 @@ from fastapi.responses import JSONResponse, Response
 from gemini_client import DEFAULT_MODEL_NAME
 from models.schemas import (
     HealthResponse,
+    ReportChatRequest,
+    ReportChatResponse,
     ReportJob,
     ScrapeRequest,
     StructuredPdfReportRequest,
 )
 from jobs import JobManager, JobQueueFull
 from pdf_report import build_pdf_report_from_structured
-from report_signing import verify_report
+import report_chat
+from report_signing import sign_text, verify_report, verify_text
 
 _pdf_slots = asyncio.Semaphore(int(os.getenv("MAX_CONCURRENT_PDFS", "2")))
 
@@ -148,6 +152,11 @@ _AUDITS_PER_WINDOW = int(os.environ.get("AUDITS_PER_IP_PER_HOUR") or 10)
 _RATE_WINDOW_SECONDS = 3600
 _recent_audits: dict[str, deque[float]] = defaultdict(deque)
 
+# Report chat questions each cost one Gemini call; the limit keeps one client
+# from spending the whole quota.
+_CHATS_PER_WINDOW = int(os.environ.get("CHAT_MESSAGES_PER_IP_PER_HOUR") or 40)
+_recent_chats: dict[str, deque[float]] = defaultdict(deque)
+
 # A finished report with full-page screenshots runs to a few MB; anything far
 # past that isn't a report this server produced.
 _MAX_BODY_BYTES = int(os.environ.get("MAX_REQUEST_BYTES") or 30 * 1024 * 1024)
@@ -160,15 +169,24 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _allow_audit(ip: str) -> bool:
+def _take_slot(windows: dict[str, deque[float]], ip: str, limit: int) -> bool:
+    """Sliding one-hour window: record this request and say whether it fits under `limit`."""
     now = time.monotonic()
-    window = _recent_audits[ip]
+    window = windows[ip]
     while window and now - window[0] > _RATE_WINDOW_SECONDS:
         window.popleft()
-    if len(window) >= _AUDITS_PER_WINDOW:
+    if len(window) >= limit:
         return False
     window.append(now)
     return True
+
+
+def _allow_audit(ip: str) -> bool:
+    return _take_slot(_recent_audits, ip, _AUDITS_PER_WINDOW)
+
+
+def _allow_chat(ip: str) -> bool:
+    return _take_slot(_recent_chats, ip, _CHATS_PER_WINDOW)
 
 
 app = FastAPI(
@@ -280,4 +298,67 @@ async def report_pdf_full(request: StructuredPdfReportRequest) -> Response:
         content=pdf_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": 'attachment; filename="auditpilot-report.pdf"'},
+    )
+
+
+_CHAT_REFUSED = (
+    "This report wasn't produced by this AuditPilot server, or was changed after it "
+    "finished. Run the audit again to ask about it."
+)
+
+
+@app.post("/report/chat", response_model=ReportChatResponse, tags=["audit"])
+async def report_chat_endpoint(request: ReportChatRequest, http_request: Request) -> ReportChatResponse:
+    """Answer a question about a finished report, from that report only (report_chat.py).
+
+    The first question sends the signed report; the answer comes back with a
+    signed digest that follow-ups send instead. 403 for a report or digest
+    this server didn't sign, 429 past the per-client hourly limit, 503 when
+    Gemini can't answer.
+    """
+    if request.messages[-1].role != "user":
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The last message must be a question.")
+    if len(request.messages[-1].content) > report_chat.MAX_QUESTION_CHARS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Keep questions under {report_chat.MAX_QUESTION_CHARS} characters.",
+        )
+
+    if request.report is not None:
+        if not verify_report(request.report):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_CHAT_REFUSED)
+        digest = report_chat.build_digest(request.report)
+        context = report_chat.serialize_digest(digest)
+        signature = sign_text(context, report_chat.CONTEXT_PURPOSE)
+    elif request.context is not None:
+        if not verify_text(request.context, request.context_signature, report_chat.CONTEXT_PURPOSE):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_CHAT_REFUSED)
+        context, signature = request.context, request.context_signature or ""
+        digest = json.loads(context)
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Send the report or its chat context."
+        )
+
+    # Counted only once the request is known to be about a real report.
+    if not _allow_chat(_client_ip(http_request)):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Limit of {_CHATS_PER_WINDOW} questions per hour reached. Try again later.",
+        )
+
+    try:
+        answer, citations, answerable = await report_chat.answer(digest, request.messages)
+    except report_chat.ChatUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The report assistant couldn't answer just now. Try again in a moment.",
+        ) from None
+
+    return ReportChatResponse(
+        answer=answer,
+        citations=citations,
+        answerable=answerable,
+        context=context,
+        context_signature=signature,
     )

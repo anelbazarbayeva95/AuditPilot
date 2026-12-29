@@ -11,7 +11,7 @@ import warnings
 from collections import Counter
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, HttpUrl
 
@@ -1029,6 +1029,46 @@ class StructuredPdfReportRequest(BaseModel):
 
     url: HttpUrl
     report: StructuredAuditReport
+
+
+class ChatMessage(BaseModel):
+    """One turn of a report chat. The browser keeps the conversation; the server is stateless."""
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class ReportChatRequest(BaseModel):
+    """Request body for POST /report/chat.
+
+    The first question sends the signed `report`; the reply carries a signed
+    digest of it (`context` + `context_signature`), which follow-ups send
+    instead, so they don't re-upload screenshots. Exactly one of the two.
+    """
+
+    report: Optional[StructuredAuditReport] = None
+    context: Optional[str] = Field(default=None, max_length=200_000)
+    context_signature: Optional[str] = Field(default=None, max_length=128)
+    messages: list[ChatMessage] = Field(min_length=1, max_length=20)
+
+
+class ChatCitation(BaseModel):
+    """A report item an answer relied on, resolved from the digest so the dashboard can link to it."""
+
+    ref: str = Field(description="'A3' (action), 'F2' (finding), a category name, or 'methodology'.")
+    kind: Literal["action", "finding", "category", "methodology"]
+    label: str
+    category: Optional[str] = Field(default=None, description="The category a finding or category ref belongs to.")
+
+
+class ReportChatResponse(BaseModel):
+    answer: str
+    citations: list[ChatCitation] = Field(default_factory=list)
+    answerable: bool = Field(
+        default=True, description="False when the report doesn't contain what the question asked."
+    )
+    context: str = Field(description="Signed digest of the report, to send with follow-up questions.")
+    context_signature: str
 
 
 # ---------------------------------------------------------------------------

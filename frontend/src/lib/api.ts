@@ -1,4 +1,4 @@
-import type { ReportJob, StructuredAuditReport } from "@/types/audit"
+import type { ReportChatRequest, ReportChatResponse, ReportJob, StructuredAuditReport } from "@/types/audit"
 
 // Configure via a .env file: VITE_API_BASE_URL=http://localhost:8000
 const API_BASE_URL: string =
@@ -98,6 +98,33 @@ export async function downloadReportPdf(url: string, report: StructuredAuditRepo
   }
 
   return response.blob()
+}
+
+/**
+ * Asks the report assistant a question (POST /report/chat). The first call
+ * sends the signed report; later ones send the signed digest the previous
+ * answer returned, so follow-ups don't re-upload the screenshots.
+ */
+export async function askAboutReport(request: ReportChatRequest): Promise<ReportChatResponse> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/report/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    })
+  } catch {
+    throw new ApiError(
+      `Could not reach the AuditPilot API at ${API_BASE_URL}. Is the backend running?`,
+      0
+    )
+  }
+
+  if (!response.ok) {
+    throw new ApiError(await extractErrorDetail(response), response.status)
+  }
+
+  return (await response.json()) as ReportChatResponse
 }
 
 async function extractErrorDetail(response: Response): Promise<string> {

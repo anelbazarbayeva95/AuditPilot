@@ -75,3 +75,21 @@ def verify_report(report: StructuredAuditReport, key: bytes | None = None) -> bo
     if not report.signature:
         return False
     return hmac.compare_digest(report.signature, _digest(report, key or _KEY))
+
+
+def _text_digest(text: str, purpose: str, key: bytes) -> str:
+    # The purpose is part of what's signed, so a signature made for one use
+    # (a chat context) can't be replayed as another.
+    return hmac.new(key, f"{purpose}\n{text}".encode(), hashlib.sha256).hexdigest()
+
+
+def sign_text(text: str, purpose: str, key: bytes | None = None) -> str:
+    """Signature over `text` for one named use, e.g. a report chat's digest."""
+    return _text_digest(text, purpose, key or _KEY)
+
+
+def verify_text(text: str, signature: str | None, purpose: str, key: bytes | None = None) -> bool:
+    """True when `signature` is this server's signature over exactly `text`, for `purpose`."""
+    if not signature:
+        return False
+    return hmac.compare_digest(signature, _text_digest(text, purpose, key or _KEY))
