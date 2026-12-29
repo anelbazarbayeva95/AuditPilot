@@ -1,9 +1,28 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
-import { ArrowUp, CircleSlash, Loader2, MessagesSquare, Sparkles, X } from "lucide-react"
+import {
+  ArrowUp,
+  BookOpen,
+  Check,
+  ChevronRight,
+  CircleSlash,
+  Copy,
+  Gauge,
+  ListChecks,
+  MessagesSquare,
+  Sparkles,
+  X,
+  Zap,
+} from "lucide-react"
 
 import { ApiError, askAboutReport } from "@/lib/api"
-import { provenanceChipClass } from "@/lib/score"
-import type { ChatCitation, ChatMessage, StructuredAuditReport } from "@/types/audit"
+import {
+  getScoreBand,
+  provenanceChipClass,
+  provenanceOf,
+  scoreBandTextClass,
+  severityChipClass,
+} from "@/lib/score"
+import type { ChatCitation, ChatMessage, Severity, StructuredAuditReport } from "@/types/audit"
 
 // Must match report_chat.MAX_QUESTION_CHARS / MAX_HISTORY_MESSAGES.
 const MAX_QUESTION_CHARS = 600
@@ -40,6 +59,27 @@ function suggestionsFor(report: StructuredAuditReport): string[] {
   ].filter((s): s is string => s !== null)
 }
 
+// Markup the answer quotes (<ul>, <li class="x">) or backticked names. Shown as
+// code so "<ul> and <ol> must only contain <li>" reads as tags, not prose.
+const CODE_TOKEN = /(`[^`\n]+`|<\/?[a-z][a-z0-9-]*(?:\s[^<>\n]*)?>)/gi
+
+function InlineText({ text }: { text: string }) {
+  const parts = text.split(CODE_TOKEN)
+  return (
+    <>
+      {parts.map((part, i) =>
+        i % 2 === 1 ? (
+          <code key={i} className="rounded-[5px] bg-secondary px-1 py-px font-mono text-[0.85em] break-all">
+            {part.startsWith("`") ? part.slice(1, -1) : part}
+          </code>
+        ) : (
+          part
+        )
+      )}
+    </>
+  )
+}
+
 const LIST_ITEM = /^\s*(?:[-•*]|\d+[.)])\s+/
 
 /** Paragraphs and "- " lists, as the assistant is told to write. Rendered as text, never as HTML.
@@ -64,13 +104,17 @@ function AnswerText({ text }: { text: string }) {
     <div className="flex flex-col gap-2">
       {segments.map((segment, i) =>
         segment.list ? (
-          <ul key={i} className="flex list-disc flex-col gap-1 pl-5">
+          <ul key={i} className="flex list-disc flex-col gap-1.5 pl-5 marker:text-muted-foreground">
             {segment.lines.map((line, j) => (
-              <li key={j}>{line}</li>
+              <li key={j}>
+                <InlineText text={line} />
+              </li>
             ))}
           </ul>
         ) : (
-          <p key={i}>{segment.lines.join(" ")}</p>
+          <p key={i}>
+            <InlineText text={segment.lines.join(" ")} />
+          </p>
         )
       )}
     </div>
@@ -99,15 +143,26 @@ export function ReportChat({
   const contextRef = useRef<{ context: string; signature: string } | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const launcherRef = useRef<HTMLButtonElement>(null)
-  const logEndRef = useRef<HTMLDivElement>(null)
+  const logRef = useRef<HTMLDivElement>(null)
+  const lastTurnRef = useRef<HTMLLIElement>(null)
   const suggestions = useMemo(() => suggestionsFor(report), [report])
 
   useEffect(() => {
     if (open) inputRef.current?.focus()
   }, [open])
 
+  // A new answer scrolls to its first line, not its last: a long answer read
+  // from the bottom up starts at its sources. Anything else follows the end.
   useEffect(() => {
-    logEndRef.current?.scrollIntoView({ block: "end" })
+    const log = logRef.current
+    if (!log) return
+    const last = turns[turns.length - 1]
+    const el = lastTurnRef.current
+    if (last?.role === "assistant" && el && !pending) {
+      log.scrollTop += el.getBoundingClientRect().top - log.getBoundingClientRect().top - 12
+    } else {
+      log.scrollTop = log.scrollHeight
+    }
   }, [turns, pending])
 
   function close() {
@@ -204,7 +259,7 @@ export function ReportChat({
         </button>
       </header>
 
-      <div role="log" aria-live="polite" aria-relevant="additions" className="flex-1 overflow-y-auto px-5 py-4">
+      <div ref={logRef} role="log" aria-live="polite" aria-relevant="additions" className="flex-1 overflow-y-auto px-5 py-4">
         {turns.length === 0 && (
           <div>
             <p className="text-sm text-muted-foreground">
@@ -227,65 +282,27 @@ export function ReportChat({
           </div>
         )}
 
-        <ol className="flex flex-col gap-4">
-          {turns.map((turn, i) =>
-            turn.role === "user" ? (
-              <li key={i} className="ml-8 self-end rounded-2xl rounded-br-md bg-secondary px-3.5 py-2.5 text-sm">
+        <ol className="flex flex-col gap-5">
+          {turns.map((turn, i) => {
+            const isLast = i === turns.length - 1
+            return turn.role === "user" ? (
+              <li
+                key={i}
+                ref={isLast ? lastTurnRef : undefined}
+                className="ml-10 self-end rounded-2xl rounded-br-md bg-ink px-3.5 py-2.5 text-[13.5px] leading-snug text-ink-foreground animate-in fade-in slide-in-from-bottom-1 duration-200"
+              >
                 <span className="sr-only">You asked: </span>
                 {turn.content}
               </li>
             ) : (
-              <li key={i} className="mr-4 text-sm leading-relaxed">
-                <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-[2px] text-[11px] font-semibold ${provenanceChipClass.judgment}`}
-                  >
-                    <Sparkles className="size-3" aria-hidden />
-                    AI judgment
-                  </span>
-                  {turn.answerable === false && (
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-[2px] text-[11px] font-semibold ${provenanceChipClass.withheld}`}
-                    >
-                      <CircleSlash className="size-3" aria-hidden />
-                      Not in this report
-                    </span>
-                  )}
-                </div>
-                <AnswerText text={turn.content} />
-                {turn.citations && turn.citations.length > 0 && (
-                  <div className="mt-2.5">
-                    <div className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-                      Based on
-                    </div>
-                    <ul className="mt-1.5 flex min-w-0 flex-wrap gap-1.5">
-                      {turn.citations.map((citation) => (
-                        <li key={citation.ref} className="max-w-full min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => cite(citation)}
-                            className="block max-w-full truncate rounded-full border px-2.5 py-1 text-left text-xs font-medium text-link transition hover:bg-secondary"
-                            title={citation.label}
-                          >
-                            {citationText(citation)}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+              <li key={i} ref={isLast ? lastTurnRef : undefined} className="animate-in fade-in slide-in-from-bottom-1 duration-300">
+                <AssistantMessage turn={turn} report={report} onCite={cite} />
               </li>
             )
-          )}
+          })}
         </ol>
 
-        {pending && (
-          <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin" aria-hidden />
-            Reading the report…
-          </p>
-        )}
-        <div ref={logEndRef} />
+        {pending && <TypingIndicator />}
       </div>
 
       <form onSubmit={handleSubmit} className="border-t p-3">
@@ -328,10 +345,211 @@ export function ReportChat({
   )
 }
 
-function citationText(citation: ChatCitation): string {
-  if (citation.kind === "action") return `Action ${citation.ref.slice(1)} · ${citation.label}`
-  if (citation.kind === "finding" && citation.category) {
-    return `${CATEGORY_LABEL[citation.category as CategoryKey] ?? citation.category} · ${citation.label}`
+/** The sender line every answer carries: whose words, and that they're a model's. */
+function AssistantMessage({
+  turn,
+  report,
+  onCite,
+}: {
+  turn: Turn
+  report: StructuredAuditReport
+  onCite: (citation: ChatCitation) => void
+}) {
+  const [copied, setCopied] = useState(false)
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(turn.content)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1600)
+    } catch {
+      // Clipboard can be blocked; the answer is still selectable.
+    }
   }
-  return citation.label
+
+  return (
+    <article className="group/answer">
+      <div className="flex items-center gap-2">
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-primary" aria-hidden>
+          <Zap className="size-3.5 text-primary-foreground" />
+        </span>
+        <span className="text-xs font-semibold">AuditPilot</span>
+        <span
+          className={`inline-flex items-center gap-1 rounded-full px-2 py-[2px] text-[11px] font-semibold ${provenanceChipClass.judgment}`}
+          title="Written by Gemini from this report. Check it against the linked items."
+        >
+          <Sparkles className="size-3" aria-hidden />
+          AI judgment
+        </span>
+        <button
+          type="button"
+          onClick={() => void copy()}
+          aria-label={copied ? "Answer copied" : "Copy answer"}
+          className="ml-auto rounded-md p-1 text-muted-foreground opacity-60 transition hover:bg-secondary hover:text-foreground hover:opacity-100 focus-visible:opacity-100 group-hover/answer:opacity-100"
+        >
+          {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+        </button>
+      </div>
+
+      <div className="mt-2 rounded-2xl rounded-tl-md border bg-background px-4 py-3 text-[13.5px] leading-[1.6]">
+        {turn.answerable === false && (
+          <div
+            className={`mb-2 inline-flex items-center gap-1 rounded-full px-2 py-[2px] text-[11px] font-semibold ${provenanceChipClass.withheld}`}
+          >
+            <CircleSlash className="size-3" aria-hidden />
+            Not in this report
+          </div>
+        )}
+        <AnswerText text={turn.content} />
+      </div>
+
+      {turn.citations && turn.citations.length > 0 && (
+        <SourceList citations={turn.citations} report={report} onCite={onCite} />
+      )}
+    </article>
+  )
+}
+
+const SOURCES_SHOWN = 3
+
+/** The report items an answer used, as rows that open them: footnotes, not tags. */
+function SourceList({
+  citations,
+  report,
+  onCite,
+}: {
+  citations: ChatCitation[]
+  report: StructuredAuditReport
+  onCite: (citation: ChatCitation) => void
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const shown = expanded ? citations : citations.slice(0, SOURCES_SHOWN)
+  const hidden = citations.length - shown.length
+
+  return (
+    <div className="mt-2.5">
+      <div className="px-1 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+        Based on {citations.length === 1 ? "1 report item" : `${citations.length} report items`}
+      </div>
+      <ul className="mt-1.5 flex flex-col gap-1">
+        {shown.map((citation) => (
+          <li key={citation.ref}>
+            <button
+              type="button"
+              onClick={() => onCite(citation)}
+              title={citation.label}
+              className="group/source flex w-full min-w-0 items-center gap-2.5 rounded-xl border bg-card px-2.5 py-2 text-left transition hover:border-foreground/20 hover:bg-secondary"
+            >
+              <SourceMarker citation={citation} report={report} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12.5px] font-medium">{citation.label}</span>
+                <span className="block text-[11px] text-muted-foreground">{sourceKind(citation)}</span>
+              </span>
+              <ChevronRight
+                className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover/source:translate-x-0.5"
+                aria-hidden
+              />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {hidden > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="mt-1 px-1 text-xs font-semibold text-link hover:underline"
+        >
+          Show {hidden} more
+        </button>
+      )}
+    </div>
+  )
+}
+
+function sourceKind(citation: ChatCitation): string {
+  switch (citation.kind) {
+    case "action":
+      return `Action ${citation.ref.slice(1)} in the plan`
+    case "finding":
+      return `${CATEGORY_LABEL[citation.category as CategoryKey] ?? "Report"} finding`
+    case "category":
+      return "Category score"
+    default:
+      return "How the audit ran"
+  }
+}
+
+/** A leading marker drawn from the report itself: an action's rank, a finding's
+ *  severity, a category's score. Looked up client-side; absent if not found. */
+function SourceMarker({ citation, report }: { citation: ChatCitation; report: StructuredAuditReport }) {
+  const box = "flex size-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold"
+  if (citation.kind === "action") {
+    const action = report.action_plan?.[Number(citation.ref.slice(1)) - 1]
+    const Icon = action && provenanceOf(action.detection) === "judgment" ? Sparkles : ListChecks
+    return (
+      <span className={`${box} bg-secondary text-foreground`} aria-hidden>
+        {action ? citation.ref.slice(1) : <Icon className="size-3.5" />}
+      </span>
+    )
+  }
+  if (citation.kind === "finding") {
+    const severity = findingSeverity(report, citation)
+    return severity ? (
+      <span className={`${box} ${severityChipClass[severity]}`} title={`${severity} severity`}>
+        <span aria-hidden>{severity[0].toUpperCase()}</span>
+        <span className="sr-only">{severity} severity</span>
+      </span>
+    ) : (
+      <span className={`${box} bg-measured-bg text-measured`} aria-hidden>
+        <Gauge className="size-3.5" />
+      </span>
+    )
+  }
+  if (citation.kind === "category") {
+    const score = report[citation.category as CategoryKey]?.score
+    return typeof score === "number" ? (
+      <span className={`${box} bg-secondary font-display ${scoreBandTextClass[getScoreBand(score)]}`} aria-hidden>
+        {Math.round(score)}
+      </span>
+    ) : (
+      <span className={`${box} bg-withheld-bg text-withheld`} aria-hidden>
+        <CircleSlash className="size-3.5" />
+      </span>
+    )
+  }
+  return (
+    <span className={`${box} bg-secondary text-foreground`} aria-hidden>
+      <BookOpen className="size-3.5" />
+    </span>
+  )
+}
+
+const SEVERITY_RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }
+
+function findingSeverity(report: StructuredAuditReport, citation: ChatCitation): Severity | null {
+  const category = report[citation.category as CategoryKey]
+  const matches = category?.recommendations.filter((rec) => rec.title === citation.label) ?? []
+  if (matches.length === 0) return null
+  return matches.map((rec) => rec.severity).sort((a, b) => SEVERITY_RANK[a] - SEVERITY_RANK[b])[0]
+}
+
+function TypingIndicator() {
+  return (
+    <div className="mt-5 flex items-center gap-2" role="status">
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-primary" aria-hidden>
+        <Zap className="size-3.5 text-primary-foreground" />
+      </span>
+      <span className="flex items-center gap-1 rounded-2xl rounded-tl-md border bg-background px-3.5 py-3">
+        {[0, 150, 300].map((delay) => (
+          <span
+            key={delay}
+            className="size-1.5 animate-bounce rounded-full bg-muted-foreground/60"
+            style={{ animationDelay: `${delay}ms` }}
+            aria-hidden
+          />
+        ))}
+        <span className="sr-only">Reading the report…</span>
+      </span>
+    </div>
+  )
 }
