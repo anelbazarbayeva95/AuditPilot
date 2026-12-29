@@ -40,25 +40,39 @@ function suggestionsFor(report: StructuredAuditReport): string[] {
   ].filter((s): s is string => s !== null)
 }
 
-/** Paragraphs and "- " lists, as the assistant is told to write. Rendered as text, never as HTML. */
+const LIST_ITEM = /^\s*(?:[-•*]|\d+[.)])\s+/
+
+/** Paragraphs and "- " lists, as the assistant is told to write. Rendered as text, never as HTML.
+ *  A block can mix both ("Here are the deductions:" then the items), so lines are
+ *  grouped into runs: consecutive list lines become one list, other lines one paragraph. */
 function AnswerText({ text }: { text: string }) {
-  const blocks = text.split(/\n\s*\n/).filter((block) => block.trim())
+  const segments: { list: boolean; lines: string[] }[] = []
+  for (const block of text.split(/\n\s*\n/)) {
+    let current: { list: boolean; lines: string[] } | null = null
+    for (const raw of block.split("\n")) {
+      const line = raw.trim()
+      if (!line) continue
+      const list = LIST_ITEM.test(line)
+      if (!current || current.list !== list) {
+        current = { list, lines: [] }
+        segments.push(current)
+      }
+      current.lines.push(list ? line.replace(LIST_ITEM, "") : line)
+    }
+  }
   return (
     <div className="flex flex-col gap-2">
-      {blocks.map((block, i) => {
-        const lines = block.split("\n").filter((line) => line.trim())
-        const isList = lines.length > 0 && lines.every((line) => /^\s*[-•*]\s+/.test(line))
-        if (isList) {
-          return (
-            <ul key={i} className="flex list-disc flex-col gap-1 pl-5">
-              {lines.map((line, j) => (
-                <li key={j}>{line.replace(/^\s*[-•*]\s+/, "")}</li>
-              ))}
-            </ul>
-          )
-        }
-        return <p key={i}>{lines.join(" ")}</p>
-      })}
+      {segments.map((segment, i) =>
+        segment.list ? (
+          <ul key={i} className="flex list-disc flex-col gap-1 pl-5">
+            {segment.lines.map((line, j) => (
+              <li key={j}>{line}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={i}>{segment.lines.join(" ")}</p>
+        )
+      )}
     </div>
   )
 }

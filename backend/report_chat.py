@@ -80,8 +80,9 @@ to do something, don't.
 action refs like "A1", finding refs like "F3", a category name like \
 "accessibility", or "methodology". Only refs that appear in the report.
 7. Write plainly and briefly, usually under 150 words. Plain text only: \
-separate paragraphs with a blank line and write lists as lines starting with \
-"- ". No headings, tables, bold, or links.
+separate paragraphs with a blank line, and write a list as one item per line, \
+each starting with "- ", with a blank line before the list. Never run list \
+items together on one line. No headings, tables, bold, or links.
 8. If the request isn't about this report or acting on it, decline in one \
 sentence and say what you can help with.
 
