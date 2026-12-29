@@ -246,7 +246,7 @@ export function ReportChat({
         <div>
           <h2 className="font-display text-base font-bold">Ask about this report</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Answers use this report only. Check them against the linked items.
+            Answers come from this report only.
           </p>
         </div>
         <button
@@ -263,8 +263,8 @@ export function ReportChat({
         {turns.length === 0 && (
           <div>
             <p className="text-sm text-muted-foreground">
-              Ask why a score is what it is, what to fix first, or what a finding means. It won't guess at
-              anything the audit didn't measure.
+              Ask about a score, a finding, or what to fix first. If the audit didn't check something, it will
+              say so.
             </p>
             <ul className="mt-4 flex flex-col gap-2">
               {suggestions.map((suggestion) => (

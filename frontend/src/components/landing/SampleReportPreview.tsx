@@ -29,8 +29,8 @@ const SAMPLE = {
     { rank: 9, title: "Make call-to-action text specific", detail: "A search button labelled only “GO”", kind: "judgment" as const },
   ],
   // The two tiles under the actions: one measured saving, one refusal to judge.
-  saving: { value: "0.5 s", detail: "of load time Lighthouse measured as recoverable (approximate)" },
-  undecided: { value: "126", detail: "elements axe-core couldn't decide, listed for manual review and left out of the score" },
+  saving: { value: "0.5 s", detail: "of load time Lighthouse says could be saved (estimate)" },
+  undecided: { value: "126", detail: "elements axe-core couldn't decide on, listed for you to check and not scored" },
 }
 
 // How long the bars and numbers take to fill. The band label ("Good") waits

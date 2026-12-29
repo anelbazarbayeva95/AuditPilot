@@ -67,12 +67,12 @@ export function UrlInputPage() {
               style={staggerDelay(70)}
               className="hero-slide mt-5 text-pretty font-display text-[2.5rem] leading-[1.08] font-bold tracking-tight sm:text-[3.6rem]"
             >
-              A website audit that shows its working.
+              Find out what to fix on your website.
             </h1>
 
             <p style={staggerDelay(150)} className="hero-rise mx-auto mt-4 max-w-[58ch] text-base text-foreground/70 sm:text-lg">
-              One report and a ranked action plan. Every score traces back to a measurement, and anything it
-              couldn't observe is marked as not measured instead of guessed.
+              Paste a URL. AuditPilot checks accessibility, SEO, speed, copy and design, then lists the fixes
+              in order. Each score shows how it was calculated.
             </p>
 
             <div style={staggerDelay(230)} className="hero-rise flex w-full flex-col items-center">
@@ -96,7 +96,7 @@ export function UrlInputPage() {
 
         <section className="relative mt-[110px] overflow-hidden bg-ink px-6 py-16 text-center sm:px-8">
           <h2 className="relative font-display text-[2.2rem] leading-[1.1] font-bold tracking-tight text-ink-foreground">
-            See what your page is really doing
+            Try it on your own site
           </h2>
           <p className="relative mt-3.5 text-base text-ink-muted">Free, no signup. You get the report and a PDF.</p>
           <button

@@ -7,25 +7,25 @@ const STEPS = [
     icon: Globe,
     tool: "Playwright + Chromium",
     title: "Render the page",
-    description: "Loads the live page in a real browser and reads the DOM: headings, images, buttons, form fields, metadata.",
+    description: "Opens the live page in a real browser and reads its headings, images, buttons, forms and metadata.",
   },
   {
     icon: FileSearch,
     tool: "axe-core + Lighthouse",
     title: "Measure",
-    description: "axe-core's WCAG 2.2 A and AA rules for accessibility, on-page SEO checks, and a Lighthouse lab run for Core Web Vitals.",
+    description: "axe-core tests accessibility against WCAG 2.2 AA. Lighthouse measures speed. Basic SEO checks run on the HTML.",
   },
   {
     icon: Sparkles,
     tool: "Gemini",
-    title: "Judge, labelled as judgment",
-    description: "Reviews copy and visual design from the text and screenshots, with a stated confidence per point.",
+    title: "Review",
+    description: "Gemini reads the text and screenshots and comments on copy and design. These are marked as AI opinions.",
   },
   {
     icon: ClipboardList,
     tool: "AuditPilot",
     title: "Plan",
-    description: "Merges findings into ranked fixes, with the evidence, the standard, and how to verify each one.",
+    description: "Turns the findings into a ranked list of fixes. Each one says what to change and how to check it worked.",
   },
 ]
 
@@ -46,7 +46,7 @@ export function HowItWorks() {
             How it works
           </div>
           <h2 id="how-heading" className="mt-2.5 font-display text-[34px] font-bold tracking-tight">
-            Five analyses, one plan
+            From URL to fix list
           </h2>
         </div>
         <div ref={ref} className="mt-10">

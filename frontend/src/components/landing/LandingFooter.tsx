@@ -14,7 +14,7 @@ export function LandingFooter() {
             <span className="font-display text-lg font-bold">AuditPilot</span>
           </div>
           <p className="mt-3 max-w-[34ch] text-[13px] leading-relaxed text-muted-foreground">
-            Website audits where every score traces back to a measurement, or says it couldn't be measured.
+            Website audits that show how each score was worked out.
           </p>
         </div>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] font-medium">

@@ -11,35 +11,35 @@ import { provenanceChipClass } from "@/lib/score"
 // The three kinds of claim the illustration shows, in the same order and
 // colours as its cards. Each carries a word and an icon: never colour alone.
 const LEGEND = [
-  { icon: Gauge, label: "Measured", detail: "on the button", kind: "measured" as const },
-  { icon: Sparkles, label: "AI judgment", detail: "on the headline", kind: "judgment" as const },
-  { icon: EyeOff, label: "Withheld", detail: "on an image it couldn't see", kind: "withheld" as const },
+  { icon: Gauge, label: "Measured", detail: "a test result", kind: "measured" as const },
+  { icon: Sparkles, label: "AI judgment", detail: "Gemini's opinion", kind: "judgment" as const },
+  { icon: EyeOff, label: "Withheld", detail: "not enough evidence", kind: "withheld" as const },
 ]
 
 const PRINCIPLES = [
   {
     icon: Gauge,
     accent: "bg-measured-bg text-measured",
-    title: "Measured and judged, labelled apart",
-    body: "A missing label is a measurement. “The headline is vague” is a model's opinion. Every finding says which it is, so you know what to double-check.",
+    title: "Tests and opinions are labelled",
+    body: "A button with no label is a test result. “The headline is vague” is an opinion. Each finding says which one it is.",
   },
   {
     icon: EyeOff,
     accent: "bg-withheld-bg text-withheld",
-    title: "It declines to guess",
-    body: "If the screenshot comes back blank, the visual score is withheld and the report says why. Elements axe-core can't decide, like text over a gradient, are listed for a person to check and never scored.",
+    title: "No evidence, no score",
+    body: "If the screenshot comes back blank, there's no visual score and the report says so. When axe-core can't decide, say on text over a gradient, it lists the element for you to check and leaves it out of the score.",
   },
   {
     icon: Calculator,
     accent: "bg-secondary text-foreground",
-    title: "Every score shows its arithmetic",
-    body: "python.org's accessibility score: 100 − 15 − 15 − 10 − 10 − 10 = 40, one deduction per failing rule, each printed with its element count. Weights and caps are in the report too, not hidden in code.",
+    title: "You can see the math",
+    body: "python.org's accessibility score was 100 − 15 − 15 − 10 − 10 − 10 = 40: one deduction per failing rule, with the number of elements beside each. The report prints the weights too.",
   },
   {
     icon: Sparkles,
     accent: "bg-judgment-bg text-judgment",
-    title: "A plan, not a pile of findings",
-    body: "One fix that closes an accessibility and an SEO finding appears once. Actions are ranked by impact and effort, with Lighthouse's measured savings attached.",
+    title: "Fixes come ranked",
+    body: "If one change fixes both an accessibility and an SEO problem, it's listed once. Fixes are ordered by impact and effort, and speed fixes show the time Lighthouse says they'd save.",
   },
 ]
 
@@ -59,10 +59,10 @@ export function Principles() {
               Why trust it
             </div>
             <h2 id="principles-heading" className="mt-2.5 font-display text-[34px] leading-[1.1] font-bold tracking-tight">
-              Built to be checked, not believed
+              Check the work yourself
             </h2>
             <p className="mx-auto mt-4 max-w-[46ch] text-[15px] leading-[1.6] text-muted-foreground lg:mx-0">
-              Every finding is tied to the element it's about, and says what kind of claim it is.
+              Each finding points at the element on the page and says whether it was measured or is an AI opinion.
             </p>
             <ul className="mt-5 flex flex-wrap justify-center gap-2 lg:justify-start">
               {LEGEND.map(({ icon: Icon, label, detail, kind }) => (
@@ -102,7 +102,7 @@ export function Principles() {
                 height={822}
                 loading="lazy"
                 decoding="async"
-                alt="A web page with three report cards floating above it, each tied by a thread to what it describes: a measured finding on the button, an AI judgment on the headline, and a withheld verdict on an image."
+                alt="A web page with three report cards above it, each linked to a spot on the page: a measured finding on the button, an AI opinion on the headline, and a withheld result on an image."
                 className="float-slow h-auto w-full"
               />
             </picture>
