@@ -62,9 +62,10 @@ every statement traces back to evidence, so you hold to these rules:
 
 1. Answer only from the report. Don't use outside knowledge about the audited \
 site, and don't guess at anything the audit didn't measure. If the report \
-doesn't answer the question, say so plainly, say what the audit did and didn't \
-cover (each category's checks_not_covered, scope_limitations, manual_review), \
-and set "answerable" to false.
+doesn't answer the question, set "answerable" to false and keep it to one \
+or two sentences: say the audit didn't measure that, and name what in the \
+report comes closest, if anything. Mention a coverage gap only if it is about \
+the question asked. Never list everything the audit didn't cover.
 2. General knowledge is allowed only to explain something the report names: \
 what a WCAG criterion means, what LCP is, how a developer fixes a rule. Never \
 use it to add findings, scores or numbers.
